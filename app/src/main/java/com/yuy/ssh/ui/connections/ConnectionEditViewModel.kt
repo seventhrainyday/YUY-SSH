@@ -11,6 +11,7 @@ import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.data.model.ConnectionWithTags
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.data.dao.KnownHostDao
 import com.yuy.ssh.ssh.ConnectionConfigFactory
 import com.yuy.ssh.ssh.ConnectionTester
 import com.yuy.ssh.ssh.KeyGen
@@ -50,6 +51,7 @@ data class ConnectionEditUiState(
     val expireDate: String = "",
     val notes: String = "",
     val isFavorite: Boolean = false,
+    val autoRunSnippets: Boolean = false,
     // option lists
     val groups: List<GroupEntity> = emptyList(),
     val proxies: List<ProxyEntity> = emptyList(),
@@ -67,6 +69,7 @@ class ConnectionEditViewModel @Inject constructor(
     private val repo: ConnectionRepository,
     private val secretsStore: SecretsStore,
     private val configFactory: ConnectionConfigFactory,
+    private val knownHostDao: KnownHostDao,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -107,8 +110,10 @@ class ConnectionEditViewModel @Inject constructor(
             } else {
                 formConfig(s, port)
             }
+            val known = runCatching { knownHostDao.findAny(config.host, config.port)?.sha256Fingerprint }.getOrNull()
             val report = ConnectionTester.test(
                 config = config,
+                knownFingerprint = known,
                 onStep = { step -> _testReport.update { r -> TestReport((r?.steps ?: emptyList()) + step, false) } },
             )
             _testReport.value = report
@@ -172,6 +177,7 @@ class ConnectionEditViewModel @Inject constructor(
                 expireDate = c.expireAt?.let { formatDate(it) } ?: "",
                 notes = c.notes,
                 isFavorite = c.isFavorite,
+                autoRunSnippets = c.autoRunSnippets,
             )
         }
     }
@@ -215,6 +221,7 @@ class ConnectionEditViewModel @Inject constructor(
                     groupName = s.groupName,
                     tagNames = s.tagNames.split(",").map { it.trim() }.filter { it.isNotEmpty() },
                     isFavorite = s.isFavorite,
+                    autoRunSnippets = s.autoRunSnippets,
                 )
             )
             _state.update { it.copy(saved = true, error = null) }

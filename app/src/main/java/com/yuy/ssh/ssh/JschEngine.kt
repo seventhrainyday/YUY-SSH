@@ -335,6 +335,39 @@ class JschEngine {
         }
     }
 
+    /**
+     * SSH handshake-level reachability probe (used when a connection goes through a
+     * proxy or jump chain, where a plain TCP probe would report a false "offline").
+     * Returns elapsed ms, or null when the path/handshake fails.
+     */
+    fun probeHandshake(config: SshConnectConfig, verifier: HostKeyVerifier, timeoutMs: Int = 6_000): Long? {
+        SshCrypto.ensureProvider()
+        val jsch = JSch()
+        val sessions = mutableListOf<Session>()
+        var previous: Session? = null
+        val start = System.nanoTime()
+        try {
+            for (hop in config.jumpChain) {
+                val s = connectLevel(
+                    jsch, hop.host, hop.port, hop.username, hop.auth,
+                    if (previous == null) hop.proxy else null, previous, verifier, config.copy(connectTimeoutMs = timeoutMs),
+                )
+                sessions.add(s)
+                previous = s
+            }
+            val session = connectLevel(
+                jsch, config.host, config.port, config.username, config.auth,
+                if (previous == null) config.proxy else null, previous, verifier, config.copy(connectTimeoutMs = timeoutMs),
+            )
+            sessions.add(session)
+            return (System.nanoTime() - start) / 1_000_000L
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            for (s in sessions.asReversed()) runCatching { s.disconnect() }
+        }
+    }
+
     private fun connectLevel(
         jsch: JSch,
         host: String,

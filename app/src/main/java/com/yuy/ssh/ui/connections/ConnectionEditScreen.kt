@@ -226,6 +226,22 @@ private fun AdvancedTab(
     Field("地区", state.region) { v -> viewModel.update { it.copy(region = v) } }
     Field("到期日 (yyyy-MM-dd)", state.expireDate) { v -> viewModel.update { it.copy(expireDate = v) } }
     Field("备注", state.notes) { v -> viewModel.update { it.copy(notes = v) } }
+
+    SectionLabel("登录后自动执行片段")
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("启用「登录后自动执行」的片段", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "顺序：先发「登录后命令」，再按片段顺序自动发送（跳过含 {{变量}} 或危险命令的片段）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = state.autoRunSnippets,
+            onCheckedChange = { v -> viewModel.update { it.copy(autoRunSnippets = v) } },
+        )
+    }
 }
 
 @Composable

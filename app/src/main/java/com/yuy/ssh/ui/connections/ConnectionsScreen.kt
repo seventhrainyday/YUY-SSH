@@ -97,6 +97,7 @@ data class HostsActions(
     val onSelectAll: () -> Unit = {},
     val onProbe: (Long) -> Unit = {},
     val onProbeSelected: () -> Unit = {},
+    val onCancelProbe: () -> Unit = {},
     val onDeleteSelected: () -> Unit = {},
     val onCopy: (String) -> Unit = {},
     val onClearMessage: () -> Unit = {},
@@ -144,6 +145,7 @@ fun ConnectionsScreen(
         onSelectAll = viewModel::selectAllVisible,
         onProbe = viewModel::probe,
         onProbeSelected = viewModel::probeSelected,
+        onCancelProbe = viewModel::cancelProbe,
         onDeleteSelected = { confirmDeleteSelected = true },
         onCopy = { text -> copyText(ctx, text) },
         onClearMessage = viewModel::clearMessage,
@@ -324,7 +326,9 @@ fun HostsContent(
                 ) {
                     Text("已选 ${state.selection.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = actions.onSelectAll) { Text("全选") }
-                    TextButton(onClick = actions.onProbeSelected) { Text("检测在线") }
+                    TextButton(onClick = { if (state.probing) actions.onCancelProbe() else actions.onProbeSelected() }) {
+                        Text(if (state.probing) "取消检测" else "检测在线")
+                    }
                     TextButton(onClick = actions.onDeleteSelected) { Text("删除") }
                     TextButton(onClick = actions.onClearSelection) { Text("取消") }
                 }
@@ -538,6 +542,14 @@ private fun HostCard(
                             "${status.latencyMs}ms",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (status?.online != null) {
+                        Text(
+                            text = if (status.online) probeKindLabel(status.kind) else "不可达（${probeKindLabel(status.kind)}）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (status.online) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.error,
                         )
                     }
                 }

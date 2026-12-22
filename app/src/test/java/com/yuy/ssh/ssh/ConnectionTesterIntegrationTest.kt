@@ -66,6 +66,16 @@ class ConnectionTesterIntegrationTest {
     }
 
     @Test
+    fun changed_known_fingerprint_reports_指纹变更() = runBlocking {
+        val r = ConnectionTester.test(cfg("secret"), knownFingerprint = "SHA256:not-the-same", timeoutMs = 5_000)
+        assertFalse(r.success)
+        val hk = r.step(TestStep.HOSTKEY)
+        assertEquals(false, hk?.ok)
+        assertEquals(true, hk?.detail?.contains("指纹变更") == true)
+        assertEquals(null, r.step(TestStep.AUTH)) // stopped before auth
+    }
+
+    @Test
     fun wrong_password_marks_auth_failed_after_handshake() = runBlocking {
         val r = ConnectionTester.test(cfg("wrong"), timeoutMs = 5_000)
         assertFalse(r.success)

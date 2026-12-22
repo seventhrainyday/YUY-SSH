@@ -37,6 +37,7 @@ data class ConnectionInput(
     val groupName: String = "",
     val tagNames: List<String> = emptyList(),
     val isFavorite: Boolean = false,
+    val autoRunSnippets: Boolean = false,
 )
 
 @Singleton
@@ -93,6 +94,7 @@ class ConnectionRepository @Inject constructor(
             expireAt = input.expireAt,
             groupId = groupId,
             isFavorite = input.isFavorite,
+            autoRunSnippets = input.autoRunSnippets,
             lastUsedAt = existing?.lastUsedAt,
             notes = input.notes,
             createdAt = existing?.createdAt ?: now,
@@ -147,6 +149,7 @@ class ConnectionRepository @Inject constructor(
                 groupName = groupName,
                 tagNames = cw.tags.map { it.name },
                 isFavorite = false,
+                autoRunSnippets = c.autoRunSnippets,
             )
         )
         c.identityId?.let { connectionDao.setIdentity(newId, it, System.currentTimeMillis()) }

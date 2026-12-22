@@ -3,6 +3,7 @@ package com.yuy.ssh.ui.snippets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,7 +114,10 @@ fun SnippetsScreen(
                             ) {
                                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f).padding(16.dp)) {
-                                        Text(snippet.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            snippet.title + if (snippet.autoRun) "  · 登录后自动" else "",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
                                         Text(
                                             text = snippet.command,
                                             style = MaterialTheme.typography.bodySmall,
@@ -176,6 +180,9 @@ private fun SnippetEditDialog(
     var category by remember { mutableStateOf(initial?.category ?: "") }
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var command by remember { mutableStateOf(initial?.command ?: "") }
+    var autoRun by remember { mutableStateOf(initial?.autoRun ?: false) }
+    val hasPlaceholder = SnippetUtils.placeholders(command).isNotEmpty()
+    val dangerous = SnippetUtils.isDangerous(command)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -196,6 +203,23 @@ private fun SnippetEditDialog(
                     value = command, onValueChange = { command = it },
                     label = { Text("命令") }, modifier = Modifier.fillMaxWidth(),
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("登录后自动执行", style = MaterialTheme.typography.bodyMedium)
+                        if (hasPlaceholder || dangerous) {
+                            Text(
+                                if (hasPlaceholder) "含 {{变量}}，不能自动执行" else "命中危险命令规则，不能自动执行",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = autoRun && !hasPlaceholder && !dangerous,
+                        enabled = !hasPlaceholder && !dangerous,
+                        onCheckedChange = { autoRun = it },
+                    )
+                }
             }
         },
         confirmButton = {
@@ -208,6 +232,7 @@ private fun SnippetEditDialog(
                                 category = category.trim(),
                                 title = title.trim(),
                                 command = command.trim(),
+                                autoRun = autoRun && !hasPlaceholder && !dangerous,
                             )
                         )
                     }

@@ -111,6 +111,7 @@ fun SftpScreen(
 
     val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val plan = viewModel.planUpload(uri)
             if (plan != null && plan.exists) {
                 pendingUploadUri = uri
@@ -122,11 +123,27 @@ fun SftpScreen(
     }
     val createDocLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val e = pendingDownloadEntry
-        if (uri != null && e != null) viewModel.enqueueDownload(e, uri)
+        if (uri != null && e != null) {
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            viewModel.enqueueDownload(e, uri)
+        }
         pendingDownloadEntry = null
     }
     val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) viewModel.downloadSelectedToTree(uri)
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            viewModel.downloadSelectedToTree(uri)
+        }
     }
 
     // share intent once a file was downloaded to cache
@@ -378,7 +395,12 @@ fun SftpContent(
     }
 
     if (showTasks) {
-        TransferListDialog(transfers = transfers, onDismiss = { showTasks = false })
+        TransferListDialog(
+            transfers = transfers,
+            onDismiss = { showTasks = false },
+            onRetry = actions.retryTransfer,
+            onCancel = actions.cancelTransfer,
+        )
     }
 }
 
@@ -461,6 +483,7 @@ private fun TransferBar(transfers: List<TransferUi>, onOpen: () -> Unit) {
                     TransferState.FAILED -> "失败"
                     TransferState.CANCELED -> "已取消"
                     TransferState.QUEUED -> "排队中"
+                    TransferState.INTERRUPTED -> "已中断，可重试"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -474,7 +497,12 @@ private fun TransferBar(transfers: List<TransferUi>, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun TransferListDialog(transfers: List<TransferUi>, onDismiss: () -> Unit) {
+private fun TransferListDialog(
+    transfers: List<TransferUi>,
+    onDismiss: () -> Unit,
+    onRetry: (Long) -> Unit = {},
+    onCancel: (Long) -> Unit = {},
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("传输任务") },
@@ -486,12 +514,22 @@ private fun TransferListDialog(transfers: List<TransferUi>, onDismiss: () -> Uni
                     transfers.forEach { t ->
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                "${t.state} · ${SftpFormat.humanSize(t.transferredBytes)}/${SftpFormat.humanSize(t.totalBytes)}" +
-                                    (t.error?.let { " · $it" } ?: ""),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${t.state} · ${SftpFormat.humanSize(t.transferredBytes)}/${SftpFormat.humanSize(t.totalBytes)}" +
+                                        (t.error?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (t.state == TransferState.RUNNING || t.state == TransferState.QUEUED) {
+                                    TextButton(onClick = { onCancel(t.id) }) { Text("取消") }
+                                } else if (t.state == TransferState.FAILED || t.state == TransferState.CANCELED ||
+                                    t.state == TransferState.INTERRUPTED
+                                ) {
+                                    TextButton(onClick = { onRetry(t.id) }) { Text("重试") }
+                                }
+                            }
                         }
                     }
                 }

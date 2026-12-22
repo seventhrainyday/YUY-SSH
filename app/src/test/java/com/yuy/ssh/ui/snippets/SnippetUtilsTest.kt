@@ -21,6 +21,15 @@ class SnippetUtilsTest {
     }
 
     @Test
+    fun auto_run_eligibility() {
+        assertTrue(SnippetUtils.autoRunEligible("tmux a", ""))
+        assertFalse(SnippetUtils.autoRunEligible("echo {{x}}", ""))
+        assertFalse(SnippetUtils.autoRunEligible("rm -rf /", ""))
+        assertFalse(SnippetUtils.autoRunEligible("tmux a", "tmux a")) // duplicate of post-login command
+        assertFalse(SnippetUtils.autoRunEligible("   ", ""))
+    }
+
+    @Test
     fun dangerous_detection() {
         assertTrue(SnippetUtils.isDangerous("rm -rf /"))
         assertTrue(SnippetUtils.isDangerous("sudo reboot"))

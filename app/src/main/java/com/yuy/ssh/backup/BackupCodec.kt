@@ -21,6 +21,7 @@ data class BackupConnection(
     val jumps: List<String>,
     val proxyName: String,
     val identityName: String = "",
+    val autoRunSnippets: Boolean = false,
 )
 
 data class BackupSnippet(val category: String, val title: String, val command: String)
@@ -83,6 +84,7 @@ object BackupCodec {
             o.put("jumps", JSONArray(c.jumps))
             o.put("proxyName", c.proxyName)
             o.put("identityName", c.identityName)
+            o.put("autoRunSnippets", c.autoRunSnippets)
             conns.put(o)
         }
         root.put("connections", conns)
@@ -166,6 +168,7 @@ object BackupCodec {
                     jumps = o.optJSONArray("jumps")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
                     proxyName = o.optString("proxyName"),
                     identityName = o.optString("identityName"),
+                    autoRunSnippets = o.optBoolean("autoRunSnippets", false),
                 )
             )
         }

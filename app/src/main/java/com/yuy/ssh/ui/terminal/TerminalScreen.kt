@@ -160,6 +160,7 @@ fun TerminalScreen(
                             onClick = { showMenu = false; viewModel.setKeyboardTwoRows(!keyboardTwoRows) },
                         )
                         DropdownMenuItem(text = { Text("键盘栏按键…") }, onClick = { showMenu = false; showKeyOrderDialog = true })
+                        DropdownMenuItem(text = { Text("新会话（同主机）") }, onClick = { showMenu = false; viewModel.newSessionForActive() })
                         DropdownMenuItem(text = { Text("立即重连") }, onClick = {
                             showMenu = false
                             activeId?.let { viewModel.reconnectNow(it) }

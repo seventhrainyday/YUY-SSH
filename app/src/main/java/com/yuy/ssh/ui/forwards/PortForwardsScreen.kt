@@ -61,6 +61,12 @@ fun PortForwardsScreen(
                 }
                 Text("端口转发", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
             }
+            Text(
+                "转发绑定到该连接的一个已连接终端会话（同一主机的多个会话共用）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+            )
 
             if (forwards.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {

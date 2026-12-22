@@ -1,5 +1,6 @@
 package com.yuy.ssh.data.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -11,4 +12,6 @@ data class SnippetEntity(
     val title: String,
     val command: String,
     val sortOrder: Int = 0,
+    /** Send automatically after login (only if the command has no {{vars}} and is not dangerous). */
+    @ColumnInfo(defaultValue = "0") val autoRun: Boolean = false,
 )

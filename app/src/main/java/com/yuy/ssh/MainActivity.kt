@@ -1,5 +1,6 @@
 package com.yuy.ssh
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.lock.AppLockManager
+import com.yuy.ssh.ui.PendingNav
 import com.yuy.ssh.ui.YuySshApp
 import com.yuy.ssh.ui.lock.LockScreen
 import com.yuy.ssh.ui.theme.YuySshTheme
@@ -28,6 +30,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleIntent(intent)
         setContent {
             val themeMode by appSettings.themeMode.collectAsStateWithLifecycle()
             val secureScreen by appSettings.secureScreen.collectAsStateWithLifecycle()
@@ -50,5 +53,16 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        val id = i?.getLongExtra("hostId", -1L) ?: -1L
+        if (id > 0) PendingNav.openHostId.value = id
     }
 }

@@ -169,6 +169,26 @@ fun SettingsScreen(
                 viewModel.setExpiryReminder(want)
             }
         }
+        if (expiryReminderEnabled) {
+            val granted = android.os.Build.VERSION.SDK_INT < 33 ||
+                androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                Text(
+                    "未授予通知权限：到期提醒不会出现。点上面的开关重新授权，或到系统设置 → 应用 → 通知 中开启。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            } else {
+                Text(
+                    "已启用：WorkManager 每天检查一次（重启后自动恢复）；点通知可直达该主机详情。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
 
         SectionHeader("数据")
         SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }

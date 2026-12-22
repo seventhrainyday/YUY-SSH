@@ -64,7 +64,8 @@ class SftpSessionIntegrationTest {
             assertEquals(sftp.home, sftp.realpath("."))
 
             // upload + list + stat
-            sftp.upload("/hello.txt", ByteArrayInputStream("hi 你好".toByteArray()), 8) { _, _ -> true }
+            val helloBytes = "hi 你好".toByteArray()
+            sftp.upload("/hello.txt", ByteArrayInputStream(helloBytes), helloBytes.size.toLong()) { _, _ -> true }
             val listed = sftp.list("/")
             val e = listed.first { it.name == "hello.txt" }
             assertFalse(e.isDir)
@@ -95,7 +96,8 @@ class SftpSessionIntegrationTest {
         val server = newServer(withSftp = true)
         val sftp = open(server)
         try {
-            sftp.upload("/测试 文件.txt", ByteArrayInputStream("内容".toByteArray()), 6) { _, _ -> true }
+            val cnBytes = "内容".toByteArray()
+            sftp.upload("/测试 文件.txt", ByteArrayInputStream(cnBytes), cnBytes.size.toLong()) { _, _ -> true }
             assertTrue(sftp.list("/").any { it.name == "测试 文件.txt" })
         } finally {
             sftp.close()

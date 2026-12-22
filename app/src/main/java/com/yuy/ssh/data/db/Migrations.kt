@@ -25,3 +25,14 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE `connections` ADD COLUMN `identityId` INTEGER")
     }
 }
+
+/**
+ * v5 -> v6: snippets.autoRun (auto-run after login) and connections.autoRunSnippets
+ * (per-connection switch). Both default to 0 (off).
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `snippets` ADD COLUMN `autoRun` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `connections` ADD COLUMN `autoRunSnippets` INTEGER NOT NULL DEFAULT 0")
+    }
+}

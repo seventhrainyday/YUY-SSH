@@ -55,6 +55,8 @@ import com.yuy.ssh.ssh.HostProbe
 import com.yuy.ssh.ssh.HostStats
 import com.yuy.ssh.ssh.JschEngine
 import com.yuy.ssh.ui.connections.HostStatus
+import com.yuy.ssh.ui.connections.ProbeKind
+import com.yuy.ssh.ui.connections.probeKindLabel
 import com.yuy.ssh.ui.connections.HostStyle
 import com.yuy.ssh.ui.theme.StatusErr
 import com.yuy.ssh.ui.theme.StatusOk
@@ -94,8 +96,21 @@ class HostDetailViewModel @Inject constructor(
     fun probe() {
         val c = host.value?.cw?.connection ?: return
         viewModelScope.launch {
-            val ms = HostProbe.probe(c.host, c.port)
-            _status.value = HostStatus(online = ms != null, latencyMs = ms, checkedAt = System.currentTimeMillis())
+            val config = runCatching { configFactory.build(c) }.getOrNull()
+            val kind = when {
+                config == null -> ProbeKind.DIRECT
+                config.jumpChain.isNotEmpty() -> ProbeKind.JUMP
+                config.proxy != null -> ProbeKind.PROXY
+                else -> ProbeKind.DIRECT
+            }
+            val ms = withContext(Dispatchers.IO) {
+                if (kind == ProbeKind.DIRECT) HostProbe.probe(c.host, c.port, 2_500)
+                else runCatching { JschEngine().probeHandshake(config!!, HostKeyVerifier { true }, 6_000) }.getOrNull()
+            }
+            _status.value = HostStatus(
+                online = ms != null, latencyMs = ms,
+                checkedAt = System.currentTimeMillis(), kind = kind,
+            )
         }
     }
 
@@ -289,15 +304,26 @@ fun HostDetailContent(
                         )
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text(
-                        when (status?.online) {
-                            true -> "在线" + (status?.latencyMs?.let { " · ${it}ms" } ?: "")
-                            false -> "不可达"
-                            null -> "状态未知"
-                        },
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    val kindLabel = probeKindLabel(status?.kind ?: ProbeKind.DIRECT)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            when (status?.online) {
+                                true -> "在线 · $kindLabel" + (status?.latencyMs?.let { " · ${it}ms" } ?: "")
+                                false -> "不可达（$kindLabel）"
+                                null -> "状态未知"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (status?.checkedAt != null && status.checkedAt > 0) {
+                            Text(
+                                "检测于 " + java.time.Instant.ofEpochMilli(status.checkedAt)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                    .toLocalTime().toString().take(5),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     FilledTonalButton(onClick = onProbe) { Text("检测在线") }
                 }
             }

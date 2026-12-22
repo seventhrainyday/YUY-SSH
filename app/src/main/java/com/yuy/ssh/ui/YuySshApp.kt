@@ -12,7 +12,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -54,6 +56,12 @@ private const val TERMINAL_ROUTE = "terminal?connectionId={connectionId}"
 @Composable
 fun YuySshApp() {
     val navController = rememberNavController()
+    val pendingHost by PendingNav.openHostId.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingHost) {
+        val id = pendingHost ?: return@LaunchedEffect
+        PendingNav.openHostId.value = null
+        navController.navigate("host?id=$id")
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val showBottomBar = Dest.entries.any { it.route == currentDestination?.route }

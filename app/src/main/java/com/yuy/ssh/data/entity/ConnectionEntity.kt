@@ -1,5 +1,6 @@
 package com.yuy.ssh.data.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -26,6 +27,7 @@ data class ConnectionEntity(
     val expireAt: Long? = null,
     val groupId: Long? = null,
     val isFavorite: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val autoRunSnippets: Boolean = false,
     val lastUsedAt: Long? = null,
     val notes: String = "",
     val createdAt: Long,

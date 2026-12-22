@@ -12,6 +12,9 @@ interface KnownHostDao {
     @Query("SELECT * FROM known_hosts WHERE host = :host AND port = :port AND keyType = :keyType")
     suspend fun find(host: String, port: Int, keyType: String): KnownHostEntity?
 
+    @Query("SELECT * FROM known_hosts WHERE host = :host AND port = :port LIMIT 1")
+    suspend fun findAny(host: String, port: Int): KnownHostEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: KnownHostEntity)
 

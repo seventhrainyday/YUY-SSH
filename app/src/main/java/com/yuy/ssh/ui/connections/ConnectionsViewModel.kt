@@ -6,10 +6,19 @@ import com.yuy.ssh.data.entity.ConnectionEntity
 import com.yuy.ssh.data.entity.GroupEntity
 import com.yuy.ssh.data.model.ConnectionWithTags
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.ssh.ConnectionConfigFactory
+import com.yuy.ssh.ssh.HostKeyVerifier
 import com.yuy.ssh.ssh.HostProbe
+import com.yuy.ssh.ssh.JschEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +31,21 @@ import javax.inject.Inject
 
 enum class HostSort { RECENT, NAME, EXPIRY }
 
-data class HostStatus(val online: Boolean? = null, val latencyMs: Long? = null, val checkedAt: Long = 0)
+/** How a host was probed: a direct TCP connect, or an SSH handshake through a jump/proxy path. */
+enum class ProbeKind { DIRECT, JUMP, PROXY }
+
+fun probeKindLabel(kind: ProbeKind): String = when (kind) {
+    ProbeKind.DIRECT -> "直连"
+    ProbeKind.JUMP -> "经跳板"
+    ProbeKind.PROXY -> "经代理"
+}
+
+data class HostStatus(
+    val online: Boolean? = null,
+    val latencyMs: Long? = null,
+    val checkedAt: Long = 0,
+    val kind: ProbeKind = ProbeKind.DIRECT,
+)
 
 data class ConnectionsUiState(
     val connections: List<ConnectionWithTags> = emptyList(),
@@ -34,6 +57,7 @@ data class ConnectionsUiState(
     val collapsedGroups: Set<Long> = emptySet(),
     val selection: Set<Long> = emptySet(),
     val statuses: Map<Long, HostStatus> = emptyMap(),
+    val probing: Boolean = false,
     val totalCount: Int = 0,
     val loading: Boolean = true,
 )
@@ -50,10 +74,14 @@ private data class HostsControls(
 @HiltViewModel
 class ConnectionsViewModel @Inject constructor(
     private val repo: ConnectionRepository,
+    private val configFactory: ConnectionConfigFactory,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(HostsControls())
     private val statuses = MutableStateFlow<Map<Long, HostStatus>>(emptyMap())
+    private val _probing = MutableStateFlow(false)
+    val probing: StateFlow<Boolean> = _probing.asStateFlow()
+    private var probeJob: Job? = null
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -63,7 +91,8 @@ class ConnectionsViewModel @Inject constructor(
         repo.observeGroups(),
         controls,
         statuses,
-    ) { conns, groups, ctl, st ->
+        _probing,
+    ) { conns, groups, ctl, st, probing ->
         val filtered = conns.filter { cw ->
             val c = cw.connection
             val matchesQuery = ctl.query.isBlank() ||
@@ -86,6 +115,7 @@ class ConnectionsViewModel @Inject constructor(
             collapsedGroups = ctl.collapsedGroups,
             selection = ctl.selection,
             statuses = st,
+            probing = probing,
             totalCount = conns.size,
             loading = false,
         )
@@ -143,26 +173,54 @@ class ConnectionsViewModel @Inject constructor(
         }
     }
 
-    // ---- online / latency probe ----
+    // ---- online / latency probe (path-aware) ----
+
     fun probe(id: Long) {
         val c = uiState.value.connections.firstOrNull { it.connection.id == id }?.connection ?: return
-        probeConnections(listOf(c))
+        viewModelScope.launch { probeOne(c) }
     }
 
     fun probeSelected() {
         val sel = uiState.value.selection
         if (sel.isEmpty()) { _message.value = "请先选择主机"; return }
-        probeConnections(uiState.value.connections.map { it.connection }.filter { it.id in sel })
+        val list = uiState.value.connections.map { it.connection }.filter { it.id in sel }
+        if (list.isEmpty()) return
+        probeJob?.cancel()
+        probeJob = viewModelScope.launch {
+            _probing.value = true
+            try {
+                val sem = Semaphore(4)
+                coroutineScope {
+                    list.map { c -> async { sem.withPermit { probeOne(c) } } }.awaitAll()
+                }
+            } finally {
+                _probing.value = false
+            }
+        }
     }
 
-    private fun probeConnections(list: List<ConnectionEntity>) {
-        if (list.isEmpty()) return
-        viewModelScope.launch {
-            val results = list.map { c -> async { c.id to HostProbe.probe(c.host, c.port) } }.awaitAll()
-            val now = System.currentTimeMillis()
-            statuses.update { cur ->
-                cur + results.associate { (id, ms) -> id to HostStatus(online = ms != null, latencyMs = ms, checkedAt = now) }
+    fun cancelProbe() {
+        probeJob?.cancel()
+        _probing.value = false
+    }
+
+    private suspend fun probeOne(c: ConnectionEntity) {
+        val config = runCatching { configFactory.build(c) }.getOrNull()
+        val kind = when {
+            config == null -> ProbeKind.DIRECT
+            config.jumpChain.isNotEmpty() -> ProbeKind.JUMP
+            config.proxy != null -> ProbeKind.PROXY
+            else -> ProbeKind.DIRECT
+        }
+        val ms = withContext(Dispatchers.IO) {
+            if (kind == ProbeKind.DIRECT) {
+                HostProbe.probe(c.host, c.port, 2_500)
+            } else {
+                runCatching { JschEngine().probeHandshake(config!!, HostKeyVerifier { true }, 6_000) }.getOrNull()
             }
+        }
+        statuses.update {
+            it + (c.id to HostStatus(online = ms != null, latencyMs = ms, checkedAt = System.currentTimeMillis(), kind = kind))
         }
     }
 

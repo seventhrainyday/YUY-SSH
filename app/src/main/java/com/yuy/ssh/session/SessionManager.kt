@@ -13,6 +13,7 @@ import com.yuy.ssh.data.entity.KnownHostEntity
 import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.data.repo.ConnectionRepository
 import com.yuy.ssh.data.repo.PortForwardRepository
+import com.yuy.ssh.data.repo.SnippetRepository
 import com.yuy.ssh.service.SessionService
 import com.yuy.ssh.ssh.HostKeyVerifier
 import com.yuy.ssh.ssh.JschEngine
@@ -22,6 +23,7 @@ import com.yuy.ssh.ssh.SshConnectConfig
 import com.yuy.ssh.ssh.SshJumpHop
 import com.yuy.ssh.ssh.SshProxyConfig
 import com.yuy.ssh.ssh.SshSessionHandle
+import com.yuy.ssh.ui.snippets.SnippetUtils
 import com.yuy.ssh.ui.terminal.ConnStatus
 import com.yuy.ssh.ui.terminal.HostKeyPrompt
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -52,6 +55,7 @@ import javax.inject.Singleton
 class SessionManager @Inject constructor(
     private val repo: ConnectionRepository,
     private val portForwardRepository: PortForwardRepository,
+    private val snippetRepository: SnippetRepository,
     private val knownHostDao: KnownHostDao,
     private val secretsStore: SecretsStore,
     @ApplicationContext private val context: Context,
@@ -72,6 +76,7 @@ class SessionManager @Inject constructor(
         val id: String,
         val connectionId: Long,
         val emulator: TerminalEmulator,
+        val seq: Int = 1,
     ) {
         @Volatile var title: String = ""
         @Volatile var handle: SshSessionHandle? = null
@@ -90,6 +95,7 @@ class SessionManager @Inject constructor(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var sessionSeq: Int = 0
     private val engine = JschEngine()
     private val lock = Any()
     private val live = LinkedHashMap<String, LiveSession>()
@@ -136,13 +142,24 @@ class SessionManager @Inject constructor(
 
     // ---- public API ----
 
+    /** Activates an existing session for the connection, or opens a new one. */
     fun openOrActivate(connectionId: Long) {
-        val id = connectionId.toString()
-        val exists = synchronized(lock) { live.containsKey(id) }
-        if (exists) {
-            _activeId.value = id
+        val existing = synchronized(lock) { live.values.firstOrNull { it.connectionId == connectionId } }
+        if (existing != null) {
+            _activeId.value = existing.id
             return
         }
+        openNew(connectionId)
+    }
+
+    /**
+     * Always opens a NEW, independent session for [connectionId] (multi-session per host).
+     * Session ids are unique instance ids ("c<connectionId>#<seq>"); each has its own
+     * reconnect loop, so reconnecting/closing one does not affect the others.
+     */
+    fun openNew(connectionId: Long): String {
+        val seq = synchronized(lock) { live.values.count { it.connectionId == connectionId } + 1 }
+        val id = "c$connectionId#$seq#${sessionSeq++}"
         val ref = AtomicReference<LiveSession?>()
         val emulator = TerminalEmulatorFactory.create(
             initialRows = 24,
@@ -152,13 +169,14 @@ class SessionManager @Inject constructor(
             onKeyboardInput = { data -> ref.get()?.let { handleKeyboard(it, data) } },
             onResize = { dims -> ref.get()?.handle?.resize(dims.columns, dims.rows) },
         )
-        val session = LiveSession(id = id, connectionId = connectionId, emulator = emulator)
+        val session = LiveSession(id = id, connectionId = connectionId, emulator = emulator, seq = seq)
         ref.set(session)
         synchronized(lock) { live[id] = session }
         _activeId.value = id
         publish()
         updateService()
         scope.launch { runSessionLoop(session) }
+        return id
     }
 
     fun setActive(id: String) { _activeId.value = id }
@@ -181,9 +199,12 @@ class SessionManager @Inject constructor(
 
     fun emulatorFor(id: String): TerminalEmulator? = synchronized(lock) { live[id] }?.emulator
 
-    /** Live SSH session handle for a connection (null if not connected). Used by SFTP. */
+    /**
+     * A live SSH session handle for a connection (null if no session is connected).
+     * Port forwarding / host stats use a connection's session (any one of them).
+     */
     fun handleFor(connectionId: Long): SshSessionHandle? =
-        synchronized(lock) { live[connectionId.toString()] }?.handle
+        synchronized(lock) { live.values.firstOrNull { it.connectionId == connectionId } }?.handle
 
     fun toggleCtrl(id: String) {
         val s = synchronized(lock) { live[id] } ?: return
@@ -236,11 +257,13 @@ class SessionManager @Inject constructor(
 
     private fun publish() {
         val list = synchronized(lock) {
+            val counts = live.values.groupBy { it.connectionId }.mapValues { it.value.size }
             live.values.map {
                 SessionUi(
                     id = it.id,
                     connectionId = it.connectionId,
-                    title = it.title.ifBlank { "会话 ${it.connectionId}" },
+                    title = it.title.ifBlank { "会话 ${it.connectionId}" } +
+                        if ((counts[it.connectionId] ?: 1) > 1) " (${it.seq})" else "",
                     status = it.status,
                     error = it.error,
                     ctrlArmed = it.ctrlArmed,
@@ -298,6 +321,7 @@ class SessionManager @Inject constructor(
                 if (connection.postLoginCommand.isNotBlank()) {
                     handle.write((connection.postLoginCommand + "\r").toByteArray())
                 }
+                scheduleAutoSnippets(session, handle, connection)
                 startAutoForwards(connection.id, handle)
                 signal.await()
                 session.handle = null
@@ -338,6 +362,28 @@ class SessionManager @Inject constructor(
         }
         session.loopActive = false
         session.retryAtMs = null
+    }
+
+    /**
+     * Sends snippets marked "auto-run after login" once the shell is ready.
+     * Order: connection "post-login command" first (above), then auto snippets by list order.
+     * Safety: snippets with {{placeholders}} or dangerous commands are skipped; the same
+     * command as postLoginCommand is skipped (no duplicate).
+     */
+    private fun scheduleAutoSnippets(session: LiveSession, handle: SshSessionHandle, connection: ConnectionEntity) {
+        if (!connection.autoRunSnippets) return
+        scope.launch {
+            delay(600)
+            val all = runCatching { snippetRepository.observeAll().first() }.getOrNull() ?: return@launch
+            val candidates = all
+                .filter { it.autoRun }
+                .filter { SnippetUtils.autoRunEligible(it.command, connection.postLoginCommand) }
+            for (sn in candidates) {
+                if (session.handle !== handle) break
+                handle.write((sn.command + "\r").toByteArray())
+                delay(400)
+            }
+        }
     }
 
     private suspend fun startAutoForwards(connectionId: Long, handle: SshSessionHandle) {

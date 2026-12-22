@@ -51,6 +51,12 @@ class TerminalViewModel @Inject constructor(
     fun sendSpecial(id: String, sequence: String) = sessions.sendSpecial(id, sequence)
 
     fun reconnectNow(id: String) = sessions.reconnectNow(id)
+
+    /** Open another independent session for the same host as the active tab. */
+    fun newSessionForActive() {
+        val active = sessionList.value.firstOrNull { it.id == activeId.value } ?: return
+        sessions.openNew(active.connectionId)
+    }
     fun cancelReconnect(id: String) = sessions.cancelReconnect(id)
 
     fun setTerminalTheme(id: String) = appSettings.setTerminalThemeId(id)

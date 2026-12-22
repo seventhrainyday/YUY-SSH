@@ -91,6 +91,7 @@ class BackupManager @Inject constructor(
                 jumps = connectionRepo.getJumpIds(c.id).mapNotNull { idToName[it] },
                 proxyName = proxies[c.proxyId]?.name ?: "",
                 identityName = c.identityId?.let { idToIdentityName[it] } ?: "",
+                autoRunSnippets = c.autoRunSnippets,
             )
         }
         val snippets = snippetRepo.observeAll().first().map { BackupSnippet(it.category, it.title, it.command) }
@@ -332,5 +333,6 @@ class BackupManager @Inject constructor(
             groupName = group,
             tagNames = tags,
             isFavorite = isFavorite,
+            autoRunSnippets = autoRunSnippets,
         )
 }

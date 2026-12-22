@@ -38,7 +38,7 @@ import com.yuy.ssh.data.entity.TagEntity
         PortForwardEntity::class,
         IdentityEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

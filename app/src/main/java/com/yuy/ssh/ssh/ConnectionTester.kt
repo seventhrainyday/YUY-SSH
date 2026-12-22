@@ -79,13 +79,13 @@ object ConnectionTester {
         val info = seen
         if (handle != null) {
             add(TestStep.HANDSHAKE, true, "握手成功")
-            if (info != null) {
-                add(TestStep.HOSTKEY, true, "${info.keyType} ${info.sha256Fingerprint}")
-            }
             if (info != null && knownFingerprint != null && knownFingerprint != info.sha256Fingerprint) {
-                add(TestStep.AUTH, false, "⚠ 主机指纹与已记录不一致，可能被中间人攻击")
+                add(TestStep.HOSTKEY, false, "指纹变更：现在是 ${info.sha256Fingerprint}，已记录的是 $knownFingerprint")
                 runCatching { handle.close() }
                 return@withContext report(false)
+            }
+            if (info != null) {
+                add(TestStep.HOSTKEY, true, "${info.keyType} ${info.sha256Fingerprint}")
             }
             add(TestStep.AUTH, true, "认证成功")
             runCatching { handle.close() }

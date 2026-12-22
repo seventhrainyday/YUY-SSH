@@ -19,6 +19,13 @@ object SnippetUtils {
         "of=/dev/",
     )
 
+    /** Eligible for "auto-run after login": non-blank, no {{vars}}, not dangerous, not a duplicate. */
+    fun autoRunEligible(command: String, postLoginCommand: String = ""): Boolean =
+        command.isNotBlank() &&
+            placeholders(command).isEmpty() &&
+            !isDangerous(command) &&
+            command != postLoginCommand
+
     fun isDangerous(command: String): Boolean {
         val c = command.lowercase()
         return DANGEROUS_TOKENS.any { it in c }

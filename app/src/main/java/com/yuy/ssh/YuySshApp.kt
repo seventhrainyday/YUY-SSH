@@ -11,6 +11,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.lock.AppLockManager
 import com.yuy.ssh.notify.ExpiryReminder
+import com.yuy.ssh.notify.ExpiryWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,7 +44,8 @@ class YuySshApp : Application() {
                 if (appSettings.clearClipboardOnBackground.value) clearClipboard()
             }
         })
-        // Check host expiry reminders once per app start (opt-in).
+        // Expiry reminders: daily WorkManager job (re-scheduled after reboot by WorkManager) + an immediate check.
+        if (appSettings.expiryReminderEnabled.value) ExpiryWorker.schedule(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { expiryReminder.checkAndNotify() }
         }

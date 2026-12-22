@@ -55,8 +55,8 @@ interface SftpSession : AutoCloseable {
     fun download(path: String, sink: OutputStream, onProgress: (Long, Long) -> Boolean)
 
     /**
-     * Streams [source] to [destPath] with overwrite. [total] is only for progress
-     * display (may be -1 when unknown).
+     * Streams [source] to [destPath] atomically (temp file -> size check -> rename).
+     * [total] is for progress and size verification (may be -1 when unknown).
      */
     fun upload(destPath: String, source: InputStream, total: Long, onProgress: (Long, Long) -> Boolean)
 
@@ -227,6 +227,18 @@ internal class JschSftpSession(
         if (cancelled) throw SftpCancelledException()
     }
 
+    /**
+     * Atomic upload: stream into a unique temp file in the same directory, verify the
+     * size, then rename over [destPath] (keeping the previous permission bits).
+     * On cancel/failure the temp file is removed and the destination is untouched.
+     *
+     * Note on rename: SSH_FXP_RENAME (what JSch's ChannelSftp.rename sends) does not
+     * overwrite an existing target on OpenSSH. We try the plain rename first (works when
+     * the target doesn't exist / server allows overwrite); if the server refuses, we
+     * delete the target then rename. That fallback has a small window where the file is
+     * missing if the second rename fails — documented and accepted (no posix-rename
+     * extension support in JSch).
+     */
     override fun upload(destPath: String, source: InputStream, total: Long, onProgress: (Long, Long) -> Boolean) {
         var cancelled = false
         val monitor = object : SftpProgressMonitor {
@@ -245,13 +257,42 @@ internal class JschSftpSession(
 
             override fun end() {}
         }
+
+        val slash = destPath.lastIndexOf('/')
+        val parent = if (slash > 0) destPath.substring(0, slash) else ""
+        val base = destPath.substring(slash + 1)
+        val tmpPath = (if (parent.isEmpty()) "" else "$parent/") + ".$base.yuy-tmp-${System.nanoTime()}"
+        val oldPerm = runCatching { synchronized(lock) { ftp.stat(destPath).permissions } }.getOrNull()
+
+        var replaced = false
         try {
-            synchronized(lock) { ftp.put(source, destPath, monitor, ChannelSftp.OVERWRITE) }
+            synchronized(lock) { ftp.put(source, tmpPath, monitor, ChannelSftp.OVERWRITE) }
+            if (cancelled) throw SftpCancelledException()
+
+            // verify what actually landed on the server before replacing the target
+            val written = runCatching { synchronized(lock) { ftp.stat(tmpPath).size } }.getOrNull()
+            if (total > 0 && written != null && written != total) {
+                throw IllegalStateException("写入校验失败：服务器 $written 字节 ≠ 源 $total 字节")
+            }
+
+            try {
+                synchronized(lock) { ftp.rename(tmpPath, destPath) }
+            } catch (e: Throwable) {
+                // target exists and server refuses overwrite -> delete + rename (small risk window)
+                runCatching { synchronized(lock) { ftp.rm(destPath) } }
+                synchronized(lock) { ftp.rename(tmpPath, destPath) }
+            }
+            replaced = true
+            if (oldPerm != null && oldPerm != 0) {
+                runCatching { synchronized(lock) { ftp.chmod(oldPerm, destPath) } }
+            }
         } catch (e: Throwable) {
             if (cancelled) throw SftpCancelledException()
+            if (e is SftpException || e is SftpCancelledException) throw e
             throw translate(e)
+        } finally {
+            if (!replaced) runCatching { synchronized(lock) { ftp.rm(tmpPath) } }
         }
-        if (cancelled) throw SftpCancelledException()
     }
 
     override fun close() {

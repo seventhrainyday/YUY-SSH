@@ -16,6 +16,7 @@ import com.yuy.ssh.data.dao.SnippetDao
 import com.yuy.ssh.data.dao.TagDao
 import com.yuy.ssh.data.db.AppDatabase
 import com.yuy.ssh.data.db.MIGRATION_4_5
+import com.yuy.ssh.data.db.MIGRATION_5_6
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,7 +32,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .addMigrations(MIGRATION_4_5)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
     @Provides fun provideConnectionDao(db: AppDatabase): ConnectionDao = db.connectionDao()
