@@ -12,45 +12,54 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.pocketssh.R
-import com.pocketssh.ui.screens.ConnectionsScreen
+import com.pocketssh.ui.connections.ConnectionEditScreen
+import com.pocketssh.ui.connections.ConnectionsScreen
 import com.pocketssh.ui.screens.SettingsScreen
 
-private enum class Dest(val route: String, val labelRes: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private enum class Dest(val route: String, val labelRes: Int, val icon: ImageVector) {
     Connections("connections", R.string.nav_connections, Icons.Outlined.Terminal),
     Settings("settings", R.string.nav_settings, Icons.Outlined.Settings),
 }
+
+private const val EDIT_ROUTE = "edit?connectionId={connectionId}"
 
 @Composable
 fun PocketSshApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val showBottomBar = Dest.entries.any { it.route == currentDestination?.route }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                Dest.entries.forEach { dest ->
-                    val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(dest.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(dest.icon, contentDescription = null) },
-                        label = { Text(stringResource(dest.labelRes)) },
-                    )
+            if (showBottomBar) {
+                NavigationBar {
+                    Dest.entries.forEach { dest ->
+                        val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(dest.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(dest.icon, contentDescription = null) },
+                            label = { Text(stringResource(dest.labelRes)) },
+                        )
+                    }
                 }
             }
         }
@@ -60,7 +69,23 @@ fun PocketSshApp() {
             startDestination = Dest.Connections.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(Dest.Connections.route) { ConnectionsScreen() }
+            composable(Dest.Connections.route) {
+                ConnectionsScreen(
+                    onAdd = { navController.navigate("edit") },
+                    onEdit = { id -> navController.navigate("edit?connectionId=$id") },
+                )
+            }
+            composable(
+                route = EDIT_ROUTE,
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                ConnectionEditScreen(onDone = { navController.popBackStack() })
+            }
             composable(Dest.Settings.route) { SettingsScreen() }
         }
     }

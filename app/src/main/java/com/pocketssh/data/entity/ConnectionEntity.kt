@@ -1,0 +1,32 @@
+package com.pocketssh.data.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+enum class AuthType { PASSWORD, PRIVATE_KEY, KEYBOARD_INTERACTIVE, NONE }
+
+/**
+ * A saved SSH target. Credentials are NOT stored here — only a [credentialAlias]
+ * pointing at an encrypted row in the `secrets` table (see SecretsStore).
+ */
+@Entity(tableName = "connections")
+data class ConnectionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val host: String,
+    val port: Int = 22,
+    val username: String = "",
+    val authType: AuthType = AuthType.PASSWORD,
+    val credentialAlias: String? = null,
+    val proxyId: Long? = null,
+    val postLoginCommand: String = "",
+    val vendor: String = "",
+    val region: String = "",
+    val expireAt: Long? = null,
+    val groupId: Long? = null,
+    val isFavorite: Boolean = false,
+    val lastUsedAt: Long? = null,
+    val notes: String = "",
+    val createdAt: Long,
+    val updatedAt: Long,
+)

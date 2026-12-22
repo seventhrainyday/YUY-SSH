@@ -1,0 +1,134 @@
+package com.pocketssh.data.repo
+
+import com.pocketssh.data.dao.ConnectionDao
+import com.pocketssh.data.dao.GroupDao
+import com.pocketssh.data.dao.ProxyDao
+import com.pocketssh.data.dao.TagDao
+import com.pocketssh.data.crypto.SecretsStore
+import com.pocketssh.data.entity.AuthType
+import com.pocketssh.data.entity.ConnectionEntity
+import com.pocketssh.data.entity.ConnectionJumpCrossRef
+import com.pocketssh.data.entity.ConnectionTagCrossRef
+import com.pocketssh.data.entity.GroupEntity
+import com.pocketssh.data.entity.ProxyEntity
+import com.pocketssh.data.entity.TagEntity
+import kotlinx.coroutines.flow.Flow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Plain, UI-facing input for creating/updating a connection. [secret] is plaintext. */
+data class ConnectionInput(
+    val id: Long = 0,
+    val name: String = "",
+    val host: String = "",
+    val port: Int = 22,
+    val username: String = "",
+    val authType: AuthType = AuthType.PASSWORD,
+    val secret: String = "",
+    val clearSecret: Boolean = false,
+    val proxyId: Long? = null,
+    val jumpIds: List<Long> = emptyList(),
+    val postLoginCommand: String = "",
+    val vendor: String = "",
+    val region: String = "",
+    val expireAt: Long? = null,
+    val notes: String = "",
+    val groupName: String = "",
+    val tagNames: List<String> = emptyList(),
+    val isFavorite: Boolean = false,
+)
+
+@Singleton
+class ConnectionRepository @Inject constructor(
+    private val connectionDao: ConnectionDao,
+    private val groupDao: GroupDao,
+    private val tagDao: TagDao,
+    private val proxyDao: ProxyDao,
+    private val secretsStore: SecretsStore,
+) {
+    fun observeConnections(): Flow<List<com.pocketssh.data.model.ConnectionWithTags>> =
+        connectionDao.observeAll()
+
+    fun observeGroups(): Flow<List<GroupEntity>> = groupDao.observeAll()
+    fun observeProxies(): Flow<List<ProxyEntity>> = proxyDao.observeAll()
+
+    suspend fun getConnection(id: Long) = connectionDao.getById(id)
+    suspend fun getJumpIds(id: Long): List<Long> = connectionDao.getJumpIds(id)
+
+    suspend fun saveConnection(input: ConnectionInput): Long {
+        val now = System.currentTimeMillis()
+        val existing = if (input.id != 0L) connectionDao.getById(input.id)?.connection else null
+
+        val groupId: Long? = input.groupName.trim().takeIf { it.isNotEmpty() }?.let { name ->
+            groupDao.findByName(name)?.id ?: groupDao.insert(GroupEntity(name = name))
+        }
+
+        var alias = existing?.credentialAlias
+        when {
+            input.clearSecret -> {
+                alias?.let { secretsStore.delete(it) }
+                alias = null
+            }
+            input.secret.isNotEmpty() -> {
+                val a = alias ?: secretsStore.newAlias()
+                secretsStore.put(a, input.secret)
+                alias = a
+            }
+        }
+
+        val entity = ConnectionEntity(
+            id = input.id,
+            name = input.name.trim(),
+            host = input.host.trim(),
+            port = input.port,
+            username = input.username.trim(),
+            authType = input.authType,
+            credentialAlias = alias,
+            proxyId = input.proxyId,
+            postLoginCommand = input.postLoginCommand,
+            vendor = input.vendor.trim(),
+            region = input.region.trim(),
+            expireAt = input.expireAt,
+            groupId = groupId,
+            isFavorite = input.isFavorite,
+            lastUsedAt = existing?.lastUsedAt,
+            notes = input.notes,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+        )
+        val id = if (existing == null) {
+            connectionDao.insert(entity)
+        } else {
+            connectionDao.update(entity)
+            input.id
+        }
+
+        connectionDao.clearTagRefs(id)
+        val tagNames = input.tagNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (tagNames.isNotEmpty()) {
+            val tagIds = tagNames.map { n -> tagDao.findByName(n)?.id ?: tagDao.insert(TagEntity(name = n)) }
+            connectionDao.insertTagRefs(tagIds.map { ConnectionTagCrossRef(id, it) })
+        }
+
+        connectionDao.clearJumpRefs(id)
+        if (input.jumpIds.isNotEmpty()) {
+            connectionDao.insertJumpRefs(
+                input.jumpIds.mapIndexed { index, jid -> ConnectionJumpCrossRef(id, jid, index) }
+            )
+        }
+        return id
+    }
+
+    suspend fun setFavorite(id: Long, favorite: Boolean) =
+        connectionDao.setFavorite(id, favorite, System.currentTimeMillis())
+
+    suspend fun touchLastUsed(id: Long) =
+        connectionDao.touchLastUsed(id, System.currentTimeMillis())
+
+    suspend fun deleteConnection(id: Long) {
+        connectionDao.getById(id)?.connection?.credentialAlias?.let { secretsStore.delete(it) }
+        connectionDao.deleteById(id)
+    }
+
+    suspend fun addProxy(proxy: ProxyEntity): Long = proxyDao.insert(proxy)
+}
