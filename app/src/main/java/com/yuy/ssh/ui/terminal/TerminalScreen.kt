@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,15 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
@@ -47,8 +55,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.data.entity.SnippetEntity
 import com.yuy.ssh.session.SessionManager
 import com.yuy.ssh.ui.theme.TerminalThemes
+import kotlinx.coroutines.delay
 import org.connectbot.terminal.TerminalSearchBridge
 import org.connectbot.terminal.Terminal
+
 @Composable
 fun TerminalScreen(
     onBack: () -> Unit,
@@ -62,10 +72,14 @@ fun TerminalScreen(
     val active = sessions.firstOrNull { it.id == activeId }
     var showSnippets by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var chromeVisible by remember { mutableStateOf(true) }
 
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
     val termTheme = TerminalThemes.byId(terminalThemeId)
 
     val rootView = LocalView.current
@@ -80,62 +94,110 @@ fun TerminalScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+        if (chromeVisible) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = active?.title ?: "终端",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = statusLabel(active?.status),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor(active?.status),
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "菜单")
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(text = { Text("文件 (SFTP)") }, onClick = {
+                            showMenu = false
+                            active?.let { onOpenSftp(it.connectionId) }
+                        })
+                        DropdownMenuItem(text = { Text("命令片段") }, onClick = { showMenu = false; showSnippets = true })
+                        DropdownMenuItem(text = { Text("搜索") }, onClick = { showMenu = false; showSearch = true })
+                        DropdownMenuItem(text = { Text("字号 +") }, onClick = { showMenu = false; viewModel.nudgeFont(1f) })
+                        DropdownMenuItem(text = { Text("字号 −") }, onClick = { showMenu = false; viewModel.nudgeFont(-1f) })
+                        DropdownMenuItem(text = { Text("终端主题…") }, onClick = { showMenu = false; showThemeDialog = true })
+                        DropdownMenuItem(
+                            text = { Text(if (keepScreenOn) "关闭屏幕常亮" else "保持屏幕常亮") },
+                            onClick = { showMenu = false; viewModel.setKeepScreenOn(!keepScreenOn) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (keyboardTwoRows) "键盘栏：单行" else "键盘栏：两行") },
+                            onClick = { showMenu = false; viewModel.setKeyboardTwoRows(!keyboardTwoRows) },
+                        )
+                        DropdownMenuItem(text = { Text("立即重连") }, onClick = {
+                            showMenu = false
+                            activeId?.let { viewModel.reconnectNow(it) }
+                        })
+                        DropdownMenuItem(text = { Text("断开连接") }, onClick = {
+                            showMenu = false
+                            activeId?.let { viewModel.closeSession(it) }
+                        })
+                    }
+                }
+                IconButton(onClick = { chromeVisible = false }) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "收起顶栏")
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = active?.title ?: "终端",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+
+            if (sessions.isNotEmpty()) {
+                SessionTabs(
+                    sessions = sessions,
+                    activeId = activeId,
+                    onSelect = viewModel::setActive,
+                    onClose = viewModel::closeSession,
                 )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { chromeVisible = true }) { Text("▾ 显示工具栏") }
+                Spacer(Modifier.weight(1f))
                 Text(
-                    text = statusLabel(active?.status),
+                    statusLabel(active?.status),
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor(active?.status),
                 )
             }
-            if (active != null) {
-                TextButton(onClick = { onOpenSftp(active.connectionId) }) { Text("SFTP") }
-            }
         }
 
-        if (sessions.isNotEmpty()) {
-            SessionTabs(
-                sessions = sessions,
-                activeId = activeId,
-                onSelect = viewModel::setActive,
-                onClose = viewModel::closeSession,
+        // ---- connection status banner ----
+        when (active?.status) {
+            ConnStatus.Connecting -> ConnectingBanner()
+            ConnStatus.Reconnecting -> ReconnectingBanner(
+                retryAtMs = active.retryAtMs,
+                retryCount = active.retryCount,
+                onNow = { activeId?.let { viewModel.reconnectNow(it) } },
+                onCancel = { activeId?.let { viewModel.cancelReconnect(it) } },
             )
-        }
-
-        active?.error?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            ConnStatus.Disconnected -> DisconnectedBanner(
+                error = active.error,
+                onReconnect = { activeId?.let { viewModel.reconnectNow(it) } },
             )
+            else -> {}
         }
 
         val emulator = activeId?.let { viewModel.emulatorFor(it) }
         if (emulator != null) {
             Terminal(
                 terminalEmulator = emulator,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 backgroundColor = termTheme.background,
                 foregroundColor = termTheme.foreground,
                 initialFontSize = terminalFontSp.sp,
@@ -157,6 +219,7 @@ fun TerminalScreen(
                 onSpecial = { seq -> if (id != null) viewModel.sendSpecial(id, seq) },
                 onOpenSnippets = { showSnippets = true },
                 onOpenSearch = { showSearch = true },
+                twoRows = keyboardTwoRows,
             )
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -185,11 +248,121 @@ fun TerminalScreen(
     }
 
     if (showSearch) {
-        TerminalSearchDialog(
-            bridge = searchBridge,
-            onDismiss = { showSearch = false },
+        TerminalSearchDialog(bridge = searchBridge, onDismiss = { showSearch = false })
+    }
+
+    if (showThemeDialog) {
+        TerminalThemeDialog(
+            currentId = terminalThemeId,
+            onPick = { viewModel.setTerminalTheme(it); showThemeDialog = false },
+            onDismiss = { showThemeDialog = false },
         )
     }
+}
+
+@Composable
+private fun ConnectingBanner() {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+        Text("正在连接…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ReconnectingBanner(retryAtMs: Long?, retryCount: Int, onNow: () -> Unit, onCancel: () -> Unit) {
+    val secs = rememberCountdownSeconds(retryAtMs)
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "连接断开，${secs} 秒后自动重连（第 $retryCount 次）",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            TextButton(onClick = onNow) { Text("立即重连") }
+            TextButton(onClick = onCancel) { Text("取消") }
+        }
+    }
+}
+
+@Composable
+private fun DisconnectedBanner(error: String?, onReconnect: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "已断开" + (error?.let { " · $it" } ?: ""),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = onReconnect) { Text("重连") }
+        }
+    }
+}
+
+@Composable
+private fun rememberCountdownSeconds(targetMs: Long?): Int {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(targetMs) {
+        if (targetMs == null) return@LaunchedEffect
+        while (true) {
+            now = System.currentTimeMillis()
+            if (now >= targetMs) break
+            delay(250)
+        }
+    }
+    if (targetMs == null) return 0
+    return RetryCountdown.secondsUntil(targetMs, now)
+}
+
+@Composable
+private fun TerminalThemeDialog(currentId: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("终端主题") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TerminalThemes.all.forEach { t ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = (if (t.id == currentId) "● " else "○ ") + t.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (t.id == currentId) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(t.background),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(t.foreground),
+                        )
+                        TextButton(onClick = { onPick(t.id) }) { Text("选择") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
 }
 
 private fun statusLabel(status: ConnStatus?): String = when (status) {
@@ -226,22 +399,25 @@ private fun SessionTabs(
             Surface(
                 onClick = { onSelect(s.id) },
                 shape = MaterialTheme.shapes.small,
-                color = if (active) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
+                color = if (active) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 12.dp),
+                    modifier = Modifier.padding(start = 10.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusColor(s.status)),
+                    )
                     Text(
                         text = s.title,
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 140.dp),
+                        modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp),
                     )
                     IconButton(
                         onClick = { onClose(s.id) },
@@ -270,26 +446,16 @@ private fun SnippetPickerDialog(
         title = { Text("命令片段") },
         text = {
             if (snippets.isEmpty()) {
-                Text(
-                    "还没有片段。到「设置 → 命令片段」里新建。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("还没有片段。到「工具 → 命令片段」里新建。", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     snippets.groupBy { it.category.ifBlank { "未分类" } }.forEach { (cat, list) ->
-                        Text(
-                            cat,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Text(cat, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         list.forEach { s ->
-                            TextButton(
-                                onClick = { onPick(s.command) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                            TextButton(onClick = { onPick(s.command) }, modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(s.title, style = MaterialTheme.typography.bodyMedium)
                                     Text(
@@ -324,21 +490,44 @@ private fun KeyboardBar(
     onSpecial: (String) -> Unit,
     onOpenSnippets: () -> Unit,
     onOpenSearch: () -> Unit,
+    twoRows: Boolean = false,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        KeyButton("片段", active = false, onClick = onOpenSnippets)
-        KeyButton("搜索", active = false, onClick = onOpenSearch)
-        KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
-        KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
-        SPECIAL_KEYS.forEach { (label, seq) ->
-            KeyButton(label, active = false, onClick = { onSpecial(seq) })
+    if (!twoRows) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KeyButton("片段", active = false, onClick = onOpenSnippets)
+            KeyButton("搜索", active = false, onClick = onOpenSearch)
+            KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
+            KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
+            SPECIAL_KEYS.forEach { (label, seq) -> KeyButton(label, active = false, onClick = { onSpecial(seq) }) }
+        }
+    } else {
+        val split = 6
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KeyButton("片段", active = false, onClick = onOpenSnippets)
+                KeyButton("搜索", active = false, onClick = onOpenSearch)
+                KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
+                KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
+                SPECIAL_KEYS.take(split).forEach { (label, seq) -> KeyButton(label, active = false, onClick = { onSpecial(seq) }) }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SPECIAL_KEYS.drop(split).forEach { (label, seq) -> KeyButton(label, active = false, onClick = { onSpecial(seq) }) }
+            }
         }
     }
 }
@@ -381,11 +570,7 @@ private fun HostKeyDialog(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (changed) {
-                    Text(
-                        "之前的指纹：",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Text("之前的指纹：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     Text(
                         text = prompt.existing?.sha256Fingerprint ?: "",
                         fontFamily = FontFamily.Monospace,
@@ -406,11 +591,7 @@ private fun HostKeyDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onAccept) { Text(if (changed) "仍然信任" else "信任并继续") }
-        },
-        dismissButton = {
-            TextButton(onClick = onReject) { Text("拒绝") }
-        },
+        confirmButton = { TextButton(onClick = onAccept) { Text(if (changed) "仍然信任" else "信任并继续") } },
+        dismissButton = { TextButton(onClick = onReject) { Text("拒绝") } },
     )
 }

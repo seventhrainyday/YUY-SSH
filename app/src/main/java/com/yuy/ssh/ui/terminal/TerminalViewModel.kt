@@ -19,7 +19,7 @@ import javax.inject.Inject
 class TerminalViewModel @Inject constructor(
     private val sessions: SessionManager,
     snippetRepository: SnippetRepository,
-    appSettings: AppSettings,
+    private val appSettings: AppSettings,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -30,6 +30,7 @@ class TerminalViewModel @Inject constructor(
     val terminalThemeId = appSettings.terminalThemeId
     val terminalFontSp = appSettings.terminalFontSp
     val keepScreenOn = appSettings.keepScreenOn
+    val keyboardTwoRows = appSettings.keyboardTwoRows
 
     val snippets: StateFlow<List<SnippetEntity>> = snippetRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -46,6 +47,15 @@ class TerminalViewModel @Inject constructor(
     fun toggleCtrl(id: String) = sessions.toggleCtrl(id)
     fun toggleAlt(id: String) = sessions.toggleAlt(id)
     fun sendSpecial(id: String, sequence: String) = sessions.sendSpecial(id, sequence)
+
+    fun reconnectNow(id: String) = sessions.reconnectNow(id)
+    fun cancelReconnect(id: String) = sessions.cancelReconnect(id)
+
+    fun setTerminalTheme(id: String) = appSettings.setTerminalThemeId(id)
+    fun nudgeFont(delta: Float) =
+        appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
+    fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
+    fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
 
     /** Send a snippet's command to the active session, followed by Enter (CR). */
     fun sendSnippet(command: String) {

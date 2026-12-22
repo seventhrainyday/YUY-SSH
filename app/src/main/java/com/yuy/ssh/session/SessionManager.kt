@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
 import java.util.concurrent.atomic.AtomicReference
@@ -63,6 +64,8 @@ class SessionManager @Inject constructor(
         val error: String? = null,
         val ctrlArmed: Boolean = false,
         val altArmed: Boolean = false,
+        val retryCount: Int = 0,
+        val retryAtMs: Long? = null,
     )
 
     private class LiveSession(
@@ -79,6 +82,11 @@ class SessionManager @Inject constructor(
         @Volatile var altArmed: Boolean = false
         @Volatile var disconnectSignal: CompletableDeferred<Unit>? = null
         var retryCount: Int = 0
+        @Volatile var retryAtMs: Long? = null
+        @Volatile var retrySignal: CompletableDeferred<Unit>? = null
+        @Volatile var cancelRetry: Boolean = false
+        @Volatile var redial: Boolean = false
+        @Volatile var loopActive: Boolean = false
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -197,6 +205,33 @@ class SessionManager @Inject constructor(
         pendingDecision?.complete(accept)
     }
 
+    /** Skip the reconnect wait and retry immediately; also re-dials a live session. */
+    fun reconnectNow(id: String) {
+        val s = synchronized(lock) { live[id] } ?: return
+        s.cancelRetry = false
+        if (!s.loopActive) {
+            s.retryCount = 0
+            s.userClosed = false
+            scope.launch { runSessionLoop(s) }
+            return
+        }
+        when (s.status) {
+            ConnStatus.Connected -> {
+                s.redial = true
+                s.disconnectSignal?.complete(Unit)
+            }
+            ConnStatus.Reconnecting, ConnStatus.Connecting -> s.retrySignal?.complete(Unit)
+            else -> {}
+        }
+    }
+
+    /** Stop automatic reconnect; keeps the tab (can be manually reconnected later). */
+    fun cancelReconnect(id: String) {
+        val s = synchronized(lock) { live[id] } ?: return
+        s.cancelRetry = true
+        s.retrySignal?.complete(Unit)
+    }
+
     // ---- internals ----
 
     private fun publish() {
@@ -210,6 +245,8 @@ class SessionManager @Inject constructor(
                     error = it.error,
                     ctrlArmed = it.ctrlArmed,
                     altArmed = it.altArmed,
+                    retryCount = it.retryCount,
+                    retryAtMs = it.retryAtMs,
                 )
             }
         }
@@ -235,6 +272,7 @@ class SessionManager @Inject constructor(
             return
         }
         session.title = connection.name.ifBlank { connection.host }
+        session.loopActive = true
 
         while (!session.userClosed) {
             session.status = if (session.retryCount == 0) ConnStatus.Connecting else ConnStatus.Reconnecting
@@ -270,6 +308,11 @@ class SessionManager @Inject constructor(
             }
 
             if (session.userClosed) break
+            if (session.redial) {
+                session.redial = false
+                session.retryCount = 0
+                continue
+            }
             session.retryCount++
             if (session.retryCount > MAX_RETRIES) {
                 session.status = ConnStatus.Disconnected
@@ -277,9 +320,24 @@ class SessionManager @Inject constructor(
                 break
             }
             session.status = ConnStatus.Reconnecting
+            val waitMs = RETRY_DELAY_MS * session.retryCount
+            session.retryAtMs = System.currentTimeMillis() + waitMs
             publish()
-            delay(RETRY_DELAY_MS * session.retryCount)
+            val wake = CompletableDeferred<Unit>()
+            session.retrySignal = wake
+            withTimeoutOrNull(waitMs) { wake.await() }
+            session.retrySignal = null
+            session.retryAtMs = null
+            if (session.cancelRetry) {
+                session.cancelRetry = false
+                session.status = ConnStatus.Disconnected
+                session.error = "已取消重连"
+                publish()
+                break
+            }
         }
+        session.loopActive = false
+        session.retryAtMs = null
     }
 
     private suspend fun startAutoForwards(connectionId: Long, handle: SshSessionHandle) {
