@@ -4,15 +4,20 @@ import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
+import com.jcraft.jsch.Proxy
+import com.jcraft.jsch.ProxyHTTP
+import com.jcraft.jsch.ProxySOCKS5
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
 
 /**
  * Pure-JVM SSH engine built on mwiede/jsch (BSD-style). No Android imports, so it
  * is unit-testable on the JVM and reusable from a foreground service.
  *
- * Opens a PTY shell channel with xterm-256color, streams server output to [onOutput],
- * and accepts input via [SshSessionHandle.write].
+ * Supports password / private-key (Ed25519/RSA/ECDSA) / keyboard-interactive auth,
+ * SOCKS5/HTTP proxies, and multi-hop ProxyJump (each hop tunnelled through a
+ * `direct-tcpip` channel on the previous hop).
  */
 class JschEngine {
 
@@ -22,98 +27,205 @@ class JschEngine {
         onOutput: (ByteArray) -> Unit,
         onDisconnected: (Throwable?) -> Unit,
     ): SshSessionHandle {
+        SshCrypto.ensureProvider()
         val jsch = JSch()
-        val session = jsch.getSession(config.username, config.host, config.port)
+        val sessions = mutableListOf<Session>()
 
-        when (val auth = config.auth) {
+        var previous: Session? = null
+        try {
+            for (hop in config.jumpChain) {
+                val s = connectLevel(
+                    jsch = jsch,
+                    host = hop.host,
+                    port = hop.port,
+                    username = hop.username,
+                    auth = hop.auth,
+                    proxyConfig = if (previous == null) hop.proxy else null,
+                    previous = previous,
+                    verifier = verifier,
+                    config = config,
+                )
+                sessions.add(s)
+                previous = s
+            }
+
+            val session = connectLevel(
+                jsch = jsch,
+                host = config.host,
+                port = config.port,
+                username = config.username,
+                auth = config.auth,
+                proxyConfig = if (previous == null) config.proxy else null,
+                previous = previous,
+                verifier = verifier,
+                config = config,
+            )
+            sessions.add(session)
+
+            val channel = session.openChannel("shell") as ChannelShell
+            channel.setPty(true)
+            channel.setPtyType(config.termType)
+            channel.setPtySize(config.cols, config.rows, 0, 0)
+            val inputStream = channel.inputStream
+            val outputStream = channel.outputStream
+            channel.connect(config.connectTimeoutMs)
+
+            val reader = Thread {
+                val buf = ByteArray(8192)
+                try {
+                    while (true) {
+                        val n = inputStream.read(buf)
+                        if (n < 0) break
+                        if (n > 0) onOutput(buf.copyOf(n))
+                    }
+                    onDisconnected(null)
+                } catch (e: Exception) {
+                    onDisconnected(e)
+                }
+            }.apply {
+                isDaemon = true
+                name = "ssh-reader-${config.host}"
+                start()
+            }
+
+            return object : SshSessionHandle {
+                override val connected: Boolean
+                    get() = session.isConnected && channel.isConnected
+
+                override fun write(data: ByteArray) {
+                    try {
+                        outputStream.write(data)
+                        outputStream.flush()
+                    } catch (_: Exception) {
+                    }
+                }
+
+                override fun resize(cols: Int, rows: Int) {
+                    try {
+                        channel.setPtySize(cols, rows, 0, 0)
+                    } catch (_: Exception) {
+                    }
+                }
+
+                override fun close() {
+                    runCatching { channel.disconnect() }
+                    reader.interrupt()
+                    // Disconnect hops + target in reverse order.
+                    for (s in sessions.asReversed()) {
+                        runCatching { s.disconnect() }
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            for (s in sessions.asReversed()) runCatching { s.disconnect() }
+            throw e
+        }
+    }
+
+    private fun connectLevel(
+        jsch: JSch,
+        host: String,
+        port: Int,
+        username: String,
+        auth: SshAuth,
+        proxyConfig: SshProxyConfig?,
+        previous: Session?,
+        verifier: HostKeyVerifier,
+        config: SshConnectConfig,
+    ): Session {
+        val session = jsch.getSession(username, host, port)
+
+        when (auth) {
             is SshAuth.Password -> session.setPassword(auth.password)
-            is SshAuth.PrivateKey -> session.setPassword(auth.passphrase ?: "")
+            is SshAuth.PrivateKey -> {
+                val pass = auth.passphrase?.takeIf { it.isNotEmpty() }?.toByteArray()
+                jsch.addIdentity("pocketssh-id-${auth.pem.hashCode()}", auth.pem.toByteArray(), null, pass)
+            }
+            is SshAuth.KeyboardInteractive -> {
+                session.userInfo = InteractiveUserInfo(auth.password)
+            }
             SshAuth.None -> Unit
         }
+
         session.setConfig("StrictHostKeyChecking", "no")
-        session.setConfig("PreferredAuthentications", "password,keyboard-interactive,publickey")
+        val preferred = if (auth is SshAuth.KeyboardInteractive) {
+            "keyboard-interactive"
+        } else {
+            "publickey,password,keyboard-interactive"
+        }
+        session.setConfig("PreferredAuthentications", preferred)
         session.setServerAliveInterval(config.keepAliveSeconds * 1000)
         session.setServerAliveCountMax(config.keepAliveCountMax)
 
-        session.hostKeyRepository = object : HostKeyRepository {
-            override fun check(host: String, key: ByteArray): Int {
-                val info = HostKeyInfo(
-                    host = config.host,
-                    port = config.port,
-                    keyType = HostKeys.parseKeyType(key),
-                    sha256Fingerprint = HostKeys.fingerprintSha256(key),
-                    keyBytes = key,
-                )
-                return if (verifier.verify(info)) HostKeyRepository.OK
-                else throw HostKeyRejectedException("Host key rejected")
-            }
+        session.hostKeyRepository = hostKeyRepository(host, port, verifier)
 
-            override fun add(hostkey: HostKey, ui: UserInfo) = Unit
-            override fun remove(host: String, type: String) = Unit
-            override fun remove(host: String, type: String, key: ByteArray) = Unit
-            override fun getKnownHostsRepositoryID(): String = "pocketssh"
-            override fun getHostKey(): Array<HostKey> = emptyArray()
-            override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
+        if (previous != null) {
+            session.setProxy(ChannelProxy(previous))
+        } else if (proxyConfig != null) {
+            session.setProxy(buildProxy(proxyConfig))
         }
 
         session.connect(config.connectTimeoutMs)
+        return session
+    }
 
-        val channel = session.openChannel("shell") as ChannelShell
-        channel.setPty(true)
-        channel.setPtyType(config.termType)
-        channel.setPtySize(config.cols, config.rows, 0, 0)
-        val inputStream = channel.inputStream
-        val outputStream = channel.outputStream
-        channel.connect(config.connectTimeoutMs)
-
-        val reader = Thread {
-            val buf = ByteArray(8192)
-            try {
-                while (true) {
-                    val n = inputStream.read(buf)
-                    if (n < 0) break
-                    if (n > 0) onOutput(buf.copyOf(n))
-                }
-                onDisconnected(null)
-            } catch (e: Exception) {
-                onDisconnected(e)
+    private fun buildProxy(p: SshProxyConfig): Proxy {
+        val proxy: Proxy = when (p.kind) {
+            ProxyKind.SOCKS5 -> ProxySOCKS5(p.host, p.port)
+            ProxyKind.HTTP -> ProxyHTTP(p.host, p.port)
+        }
+        if (!p.username.isNullOrEmpty()) {
+            when (proxy) {
+                is ProxySOCKS5 -> proxy.setUserPasswd(p.username, p.password ?: "")
+                is ProxyHTTP -> proxy.setUserPasswd(p.username, p.password ?: "")
             }
-        }.apply {
-            isDaemon = true
-            name = "ssh-reader-${config.host}"
-            start()
+        }
+        return proxy
+    }
+
+    private fun hostKeyRepository(
+        host: String,
+        port: Int,
+        verifier: HostKeyVerifier,
+    ): HostKeyRepository = object : HostKeyRepository {
+        override fun check(hostKeyHost: String, key: ByteArray): Int {
+            val info = HostKeyInfo(
+                host = host,
+                port = port,
+                keyType = HostKeys.parseKeyType(key),
+                sha256Fingerprint = HostKeys.fingerprintSha256(key),
+                keyBytes = key,
+            )
+            return if (verifier.verify(info)) HostKeyRepository.OK
+            else throw HostKeyRejectedException("Host key rejected")
         }
 
-        return object : SshSessionHandle {
-            override val connected: Boolean
-                get() = session.isConnected && channel.isConnected
+        override fun add(hostkey: HostKey, ui: UserInfo) = Unit
+        override fun remove(host: String, type: String) = Unit
+        override fun remove(host: String, type: String, key: ByteArray) = Unit
+        override fun getKnownHostsRepositoryID(): String = "pocketssh"
+        override fun getHostKey(): Array<HostKey> = emptyArray()
+        override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
+    }
 
-            override fun write(data: ByteArray) {
-                try {
-                    outputStream.write(data)
-                    outputStream.flush()
-                } catch (_: Exception) {
-                }
-            }
+    /** Answers keyboard-interactive prompts with the stored password. */
+    private class InteractiveUserInfo(private val password: String?) : UserInfo, UIKeyboardInteractive {
+        override fun getPassphrase(): String? = null
+        override fun getPassword(): String? = password
+        override fun promptPassword(message: String?): Boolean = true
+        override fun promptPassphrase(message: String?): Boolean = false
+        override fun promptYesNo(message: String?): Boolean = true
+        override fun showMessage(message: String?) = Unit
 
-            override fun resize(cols: Int, rows: Int) {
-                try {
-                    channel.setPtySize(cols, rows, 0, 0)
-                } catch (_: Exception) {
-                }
-            }
-
-            override fun close() {
-                try {
-                    channel.disconnect()
-                } catch (_: Exception) {
-                }
-                try {
-                    session.disconnect()
-                } catch (_: Exception) {
-                }
-                reader.interrupt()
-            }
+        override fun promptKeyboardInteractive(
+            destination: String?,
+            name: String?,
+            instruction: String?,
+            prompt: Array<String>?,
+            echo: BooleanArray?,
+        ): Array<String> {
+            val n = prompt?.size ?: 0
+            return Array(n) { password ?: "" }
         }
     }
 }

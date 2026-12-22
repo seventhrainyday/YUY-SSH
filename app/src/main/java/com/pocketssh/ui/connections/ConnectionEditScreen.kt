@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -35,12 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketssh.data.entity.AuthType
+import com.pocketssh.data.entity.ProxyType
+import com.pocketssh.ssh.KeyGen
 
 @Composable
 fun ConnectionEditScreen(
@@ -48,6 +52,7 @@ fun ConnectionEditScreen(
     viewModel: ConnectionEditViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var showProxyDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.saved, state.deleted) {
         if (state.saved || state.deleted) onDone()
@@ -97,13 +102,19 @@ fun ConnectionEditScreen(
             SectionLabel("认证")
             AuthTypeRow(state.authType) { v -> viewModel.update { it.copy(authType = v) } }
             SecretField(state) { v -> viewModel.update { it.copy(secret = v) } }
+            if (state.authType == AuthType.PRIVATE_KEY) {
+                KeyGenRow(onGenerate = viewModel::generateKey)
+            }
 
             SectionLabel("分组与标签")
             Field("分组", state.groupName) { v -> viewModel.update { it.copy(groupName = v) } }
             Field("标签（逗号分隔）", state.tagNames) { v -> viewModel.update { it.copy(tagNames = v) } }
 
             SectionLabel("网络（可选）")
-            ProxyDropdown(state) { id -> viewModel.update { it.copy(proxyId = id) } }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProxyDropdown(state) { id -> viewModel.update { it.copy(proxyId = id) } }
+                OutlinedButton(onClick = { showProxyDialog = true }) { Text("新建代理") }
+            }
 
             if (state.otherConnections.isNotEmpty()) {
                 Text(
@@ -150,6 +161,112 @@ fun ConnectionEditScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+
+    if (state.generatedPublicKey != null) {
+        PublicKeyDialog(
+            publicKey = state.generatedPublicKey ?: "",
+            onDismiss = viewModel::dismissGeneratedKey,
+        )
+    }
+    if (showProxyDialog) {
+        ProxyDialog(
+            onDismiss = { showProxyDialog = false },
+            onCreate = { n, t, h, p, u, pw ->
+                viewModel.addProxy(n, t, h, p, u, pw)
+                showProxyDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun KeyGenRow(onGenerate: (KeyGen.KeyType) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onGenerate(KeyGen.KeyType.ED25519) }) { Text("生成 Ed25519") }
+        OutlinedButton(onClick = { onGenerate(KeyGen.KeyType.RSA) }) { Text("RSA") }
+        OutlinedButton(onClick = { onGenerate(KeyGen.KeyType.ECDSA) }) { Text("ECDSA") }
+    }
+}
+
+@Composable
+private fun PublicKeyDialog(publicKey: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("公钥（复制到服务器 authorized_keys）") },
+        text = {
+            Text(
+                text = publicKey,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun ProxyDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, ProxyType, String, Int, String, String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(ProxyType.SOCKS5) }
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("1080") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建代理") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("名称") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = type == ProxyType.SOCKS5,
+                        onClick = { type = ProxyType.SOCKS5 },
+                        label = { Text("SOCKS5") },
+                    )
+                    FilterChip(
+                        selected = type == ProxyType.HTTP,
+                        onClick = { type = ProxyType.HTTP },
+                        label = { Text("HTTP") },
+                    )
+                }
+                OutlinedTextField(
+                    value = host, onValueChange = { host = it },
+                    label = { Text("主机") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = port, onValueChange = { port = it.filter(Char::isDigit) },
+                    label = { Text("端口") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = username, onValueChange = { username = it },
+                    label = { Text("用户名（可选）") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    label = { Text("密码（可选）") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val defaultPort = if (type == ProxyType.SOCKS5) 1080 else 8080
+                onCreate(name, type, host, port.toIntOrNull() ?: defaultPort, username, password)
+            }) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable

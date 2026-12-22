@@ -4,8 +4,28 @@ package com.pocketssh.ssh
 sealed interface SshAuth {
     data class Password(val password: String) : SshAuth
     data class PrivateKey(val pem: String, val passphrase: String? = null) : SshAuth
+    data class KeyboardInteractive(val password: String?) : SshAuth
     data object None : SshAuth
 }
+
+enum class ProxyKind { SOCKS5, HTTP }
+
+data class SshProxyConfig(
+    val kind: ProxyKind,
+    val host: String,
+    val port: Int,
+    val username: String? = null,
+    val password: String? = null,
+)
+
+/** One hop in a ProxyJump chain (authenticates to this hop before reaching the next/target). */
+data class SshJumpHop(
+    val host: String,
+    val port: Int = 22,
+    val username: String,
+    val auth: SshAuth,
+    val proxy: SshProxyConfig? = null,
+)
 
 data class SshConnectConfig(
     val host: String,
@@ -18,6 +38,10 @@ data class SshConnectConfig(
     val keepAliveSeconds: Int = 30,
     val keepAliveCountMax: Int = 3,
     val connectTimeoutMs: Int = 15_000,
+    /** Direct SOCKS5/HTTP proxy used for the final hop (when there is no jump chain). */
+    val proxy: SshProxyConfig? = null,
+    /** Ordered ProxyJump hops (first hop is reached directly). */
+    val jumpChain: List<SshJumpHop> = emptyList(),
 )
 
 /** Synchronous host-key decision callback (may block while a UI prompt is answered). */

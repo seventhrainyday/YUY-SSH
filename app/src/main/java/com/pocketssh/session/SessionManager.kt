@@ -6,13 +6,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import com.pocketssh.data.crypto.SecretsStore
 import com.pocketssh.data.dao.KnownHostDao
+import com.pocketssh.data.entity.AuthType
+import com.pocketssh.data.entity.ConnectionEntity
 import com.pocketssh.data.entity.KnownHostEntity
+import com.pocketssh.data.entity.ProxyType
 import com.pocketssh.data.repo.ConnectionRepository
 import com.pocketssh.service.SessionService
 import com.pocketssh.ssh.HostKeyVerifier
 import com.pocketssh.ssh.JschEngine
+import com.pocketssh.ssh.ProxyKind
 import com.pocketssh.ssh.SshAuth
 import com.pocketssh.ssh.SshConnectConfig
+import com.pocketssh.ssh.SshJumpHop
+import com.pocketssh.ssh.SshProxyConfig
 import com.pocketssh.ssh.SshSessionHandle
 import com.pocketssh.ui.terminal.ConnStatus
 import com.pocketssh.ui.terminal.HostKeyPrompt
@@ -222,7 +228,6 @@ class SessionManager @Inject constructor(
             return
         }
         session.title = connection.name.ifBlank { connection.host }
-        val password = connection.credentialAlias?.let { secretsStore.get(it) } ?: ""
 
         while (!session.userClosed) {
             session.status = if (session.retryCount == 0) ConnStatus.Connecting else ConnStatus.Reconnecting
@@ -231,14 +236,7 @@ class SessionManager @Inject constructor(
 
             val signal = CompletableDeferred<Unit>()
             session.disconnectSignal = signal
-            val config = SshConnectConfig(
-                host = connection.host,
-                port = connection.port,
-                username = connection.username,
-                auth = SshAuth.Password(password),
-                cols = session.emulator.dimensions.columns,
-                rows = session.emulator.dimensions.rows,
-            )
+            val config = buildConnectConfig(connection, session)
             try {
                 val handle = withContext(Dispatchers.IO) {
                     engine.open(
@@ -274,6 +272,53 @@ class SessionManager @Inject constructor(
             publish()
             delay(RETRY_DELAY_MS * session.retryCount)
         }
+    }
+
+    private suspend fun buildConnectConfig(connection: ConnectionEntity, session: LiveSession): SshConnectConfig {
+        val secret = connection.credentialAlias?.let { secretsStore.get(it) }
+        val proxy = connection.proxyId?.let { loadProxyConfig(it) }
+        val jumps = repo.getJumpIds(connection.id).mapNotNull { loadHop(it) }
+        return SshConnectConfig(
+            host = connection.host,
+            port = connection.port,
+            username = connection.username,
+            auth = authFor(connection.authType, secret),
+            cols = session.emulator.dimensions.columns,
+            rows = session.emulator.dimensions.rows,
+            proxy = proxy,
+            jumpChain = jumps,
+        )
+    }
+
+    private fun authFor(authType: AuthType, secret: String?): SshAuth = when (authType) {
+        AuthType.PASSWORD -> SshAuth.Password(secret ?: "")
+        AuthType.PRIVATE_KEY -> SshAuth.PrivateKey(secret ?: "")
+        AuthType.KEYBOARD_INTERACTIVE -> SshAuth.KeyboardInteractive(secret)
+        AuthType.NONE -> SshAuth.None
+    }
+
+    private suspend fun loadProxyConfig(proxyId: Long): SshProxyConfig? {
+        val proxy = repo.getProxy(proxyId) ?: return null
+        val password = proxy.passwordAlias?.let { secretsStore.get(it) }
+        return SshProxyConfig(
+            kind = if (proxy.type == ProxyType.SOCKS5) ProxyKind.SOCKS5 else ProxyKind.HTTP,
+            host = proxy.host,
+            port = proxy.port,
+            username = proxy.username.takeIf { it.isNotEmpty() },
+            password = password,
+        )
+    }
+
+    private suspend fun loadHop(jumpId: Long): SshJumpHop? {
+        val c = repo.getConnection(jumpId)?.connection ?: return null
+        val secret = c.credentialAlias?.let { secretsStore.get(it) }
+        return SshJumpHop(
+            host = c.host,
+            port = c.port,
+            username = c.username,
+            auth = authFor(c.authType, secret),
+            proxy = c.proxyId?.let { loadProxyConfig(it) },
+        )
     }
 
     private fun handleKeyboard(session: LiveSession, data: ByteArray) {

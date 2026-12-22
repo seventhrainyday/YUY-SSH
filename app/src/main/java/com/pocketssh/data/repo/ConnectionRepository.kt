@@ -131,4 +131,5 @@ class ConnectionRepository @Inject constructor(
     }
 
     suspend fun addProxy(proxy: ProxyEntity): Long = proxyDao.insert(proxy)
+    suspend fun getProxy(id: Long): ProxyEntity? = proxyDao.getById(id)
 }

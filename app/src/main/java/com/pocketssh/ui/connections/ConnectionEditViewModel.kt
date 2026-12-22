@@ -3,12 +3,15 @@ package com.pocketssh.ui.connections
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pocketssh.data.crypto.SecretsStore
 import com.pocketssh.data.entity.AuthType
 import com.pocketssh.data.entity.GroupEntity
 import com.pocketssh.data.entity.ProxyEntity
+import com.pocketssh.data.entity.ProxyType
 import com.pocketssh.data.model.ConnectionWithTags
 import com.pocketssh.data.repo.ConnectionInput
 import com.pocketssh.data.repo.ConnectionRepository
+import com.pocketssh.ssh.KeyGen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +49,7 @@ data class ConnectionEditUiState(
     val proxies: List<ProxyEntity> = emptyList(),
     val otherConnections: List<ConnectionWithTags> = emptyList(),
     // status
+    val generatedPublicKey: String? = null,
     val isEditing: Boolean = false,
     val saved: Boolean = false,
     val deleted: Boolean = false,
@@ -55,6 +59,7 @@ data class ConnectionEditUiState(
 @HiltViewModel
 class ConnectionEditViewModel @Inject constructor(
     private val repo: ConnectionRepository,
+    private val secretsStore: SecretsStore,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -162,6 +167,46 @@ class ConnectionEditViewModel @Inject constructor(
         viewModelScope.launch {
             repo.deleteConnection(id)
             _state.update { it.copy(deleted = true) }
+        }
+    }
+
+    /** Generate a new key pair, put the private key in the secret field and show the public key. */
+    fun generateKey(type: KeyGen.KeyType) {
+        viewModelScope.launch {
+            val generated = KeyGen.generate(type)
+            _state.update {
+                it.copy(
+                    authType = AuthType.PRIVATE_KEY,
+                    secret = generated.privateKeyPem,
+                    generatedPublicKey = generated.publicKeyAuthorized,
+                    error = null,
+                )
+            }
+        }
+    }
+
+    fun dismissGeneratedKey() = _state.update { it.copy(generatedPublicKey = null) }
+
+    /** Create a reusable proxy. Password (if any) is encrypted via SecretsStore. */
+    fun addProxy(name: String, type: ProxyType, host: String, port: Int, username: String, password: String) {
+        if (name.isBlank() || host.isBlank()) {
+            _state.update { it.copy(error = "代理名称和主机不能为空") }
+            return
+        }
+        viewModelScope.launch {
+            val alias = if (password.isNotEmpty()) {
+                secretsStore.newAlias().also { secretsStore.put(it, password) }
+            } else null
+            repo.addProxy(
+                ProxyEntity(
+                    name = name,
+                    type = type,
+                    host = host,
+                    port = port,
+                    username = username,
+                    passwordAlias = alias,
+                )
+            )
         }
     }
 
