@@ -1,27 +1,29 @@
-# Third-party licenses — PocketSSH (M0 + M1)
+# Third-party licenses — PocketSSH
 
 Audited against the resolved `releaseRuntimeClasspath` and each library's LICENSE file.
 
-## M0 scaffold (83 coordinates) + M1 (115 coordinates, release runtime)
+## Runtime dependencies (M2 snapshot: 162 coordinates)
 
 | Library | Used for | License |
 |---|---|---|
 | AndroidX (core, activity, lifecycle, navigation, compose.*, annotation, collection, concurrent-futures, profileinstaller, savedstate, startup, tracing, emoji2, arch.core) | UI, lifecycle, navigation | Apache-2.0 |
 | Jetpack Compose (ui, foundation, runtime, material3, material-icons) | UI toolkit | Apache-2.0 |
-| Dagger / Hilt (com.google.dagger:dagger, hilt-android, hilt-compiler) | Dependency injection | Apache-2.0 |
+| com.google.android.material:material | Transitive (from termlib) | Apache-2.0 |
+| Dagger / Hilt (dagger, hilt-android, hilt-core) | Dependency injection | Apache-2.0 |
 | Kotlin stdlib (org.jetbrains.kotlin:*) | Language runtime | Apache-2.0 |
-| kotlinx.coroutines (org.jetbrains.kotlinx:kotlinx-coroutines-*) | Async | Apache-2.0 |
-| kotlinx.serialization (core) | Serialization (transitive; used later) | Apache-2.0 |
-| org.jetbrains:annotations | Nullability annotations | Apache-2.0 |
-| **androidx.room (room-runtime, room-ktx, room-common)** +**androidx.sqlite (sqlite, sqlite-framework)** | Local persistence (M1) | Apache-2.0 |
-| com.google.code.findbugs:jsr305 | Annotations (transitive) | Apache-2.0 |
-| com.google.guava:listenablefuture | Concurrency helper (transitive) | Apache-2.0 |
-| jakarta.inject:jakarta.inject-api / javax.inject:javax.inject | DI annotations (transitive) | Apache-2.0 |
+| kotlinx.coroutines / kotlinx.serialization | Async / serialization | Apache-2.0 |
+| androidx.room + androidx.sqlite | Local persistence (M1) | Apache-2.0 |
+| **com.github.mwiede:jsch:2.28.9** | **SSH protocol engine (M2)** | **BSD-style** |
+| **org.bouncycastle:bcprov-jdk18on:1.87** | Ed25519 / crypto provider (M2) | **Bouncy Castle Licence (MIT-like)** |
+| **org.connectbot:termlib:0.3.15** | **Terminal emulator, Compose (M2)** | **Apache-2.0** |
+| └ **libvterm** (bundled in termlib, JNI) | Terminal core | **MIT** |
+| org.slf4j:slf4j-api | Logging facade (transitive from termlib) | MIT |
+| com.google.code.findbugs:jsr305, com.google.errorprone:error_prone_annotations, com.google.guava:listenablefuture, org.jspecify:jspecify, jakarta.inject, javax.inject | Transitive annotations/util | Apache-2.0 |
 
-**Test-only (not shipped in the APK):** Robolectric 4.14.1 (Apache-2.0), androidx.test core/junit (Apache-2.0),
-androidx.room:room-testing (Apache-2.0), kotlinx-coroutines-test (Apache-2.0), JUnit 4.13.2 (EPL-1.0 — test-only, not distributed).
+**Test-only (not shipped in the APK):** Robolectric 4.18.1, androidx.test core/junit, androidx.room:room-testing,
+kotlinx-coroutines-test, JUnit 4.13.2 (EPL-1.0 — test-only), **org.apache.sshd:sshd-core:2.21.0** (Apache-2.0, in-process SSH server),
+org.apache.sshd:sshd-common (Apache-2.0).
 
-All runtime dependencies through M1 are permissive (Apache-2.0). No copyleft in the app classpath.
+All runtime dependencies are permissive (Apache-2.0 / BSD-style / MIT / Bouncy Castle MIT-like). **No copyleft in the app classpath.**
 
-> Re-audit at every milestone. Added from M2+: SSH engine `mwiede/jsch` (BSD-style),
-> `org.connectbot:termlib` (Apache-2.0) + libvterm (MIT), BouncyCastle (Bouncy Castle Licence, MIT-like).
+> Audit the resolved tree each milestone: `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`.

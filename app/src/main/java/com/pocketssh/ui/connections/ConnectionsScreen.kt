@@ -1,6 +1,5 @@
 package com.pocketssh.ui.connections
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -44,10 +42,10 @@ import com.pocketssh.data.model.ConnectionWithTags
 fun ConnectionsScreen(
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
+    onOpen: (Long) -> Unit,
     viewModel: ConnectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -138,7 +136,7 @@ fun ConnectionsScreen(
                             groupName = state.groups.firstOrNull { it.id == cw.connection.groupId }?.name,
                             onOpen = {
                                 viewModel.onConnectionOpened(cw.connection.id)
-                                Toast.makeText(context, "SSH 连接将在 M2 实现", Toast.LENGTH_SHORT).show()
+                                onOpen(cw.connection.id)
                             },
                             onEdit = { onEdit(cw.connection.id) },
                             onToggleFavorite = { viewModel.toggleFavorite(cw) },

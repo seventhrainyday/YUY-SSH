@@ -26,6 +26,7 @@ import com.pocketssh.R
 import com.pocketssh.ui.connections.ConnectionEditScreen
 import com.pocketssh.ui.connections.ConnectionsScreen
 import com.pocketssh.ui.screens.SettingsScreen
+import com.pocketssh.ui.terminal.TerminalScreen
 
 private enum class Dest(val route: String, val labelRes: Int, val icon: ImageVector) {
     Connections("connections", R.string.nav_connections, Icons.Outlined.Terminal),
@@ -33,6 +34,7 @@ private enum class Dest(val route: String, val labelRes: Int, val icon: ImageVec
 }
 
 private const val EDIT_ROUTE = "edit?connectionId={connectionId}"
+private const val TERMINAL_ROUTE = "terminal?connectionId={connectionId}"
 
 @Composable
 fun PocketSshApp() {
@@ -73,6 +75,7 @@ fun PocketSshApp() {
                 ConnectionsScreen(
                     onAdd = { navController.navigate("edit") },
                     onEdit = { id -> navController.navigate("edit?connectionId=$id") },
+                    onOpen = { id -> navController.navigate("terminal?connectionId=$id") },
                 )
             }
             composable(
@@ -85,6 +88,17 @@ fun PocketSshApp() {
                 ),
             ) {
                 ConnectionEditScreen(onDone = { navController.popBackStack() })
+            }
+            composable(
+                route = TERMINAL_ROUTE,
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                TerminalScreen(onBack = { navController.popBackStack() })
             }
             composable(Dest.Settings.route) { SettingsScreen() }
         }
