@@ -53,6 +53,15 @@ fun interface HostKeyVerifier {
 /** Thrown from the host-key check when the user rejects the key. */
 class HostKeyRejectedException(message: String) : RuntimeException(message)
 
+/** A remote file/dir entry from an SFTP listing. */
+data class SftpEntry(
+    val name: String,
+    val path: String,
+    val isDir: Boolean,
+    val size: Long,
+    val modifiedAt: Long,
+)
+
 /** Handle to an open interactive shell session. */
 interface SshSessionHandle {
     val connected: Boolean
@@ -69,4 +78,12 @@ interface SshSessionHandle {
     fun startDynamicForward(bindHost: String, bindPort: Int): Int
     fun stopLocalForward(bindHost: String, bindPort: Int)
     fun stopRemoteForward(bindHost: String, bindPort: Int)
+
+    // ---- sftp (M6) ----
+    fun sftpList(path: String): List<SftpEntry>
+    fun sftpRead(path: String): ByteArray
+    fun sftpWrite(path: String, data: ByteArray)
+    fun sftpDelete(path: String)
+    fun sftpMkdir(path: String)
+    fun sftpRename(oldPath: String, newPath: String)
 }

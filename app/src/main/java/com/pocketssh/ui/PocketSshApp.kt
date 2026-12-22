@@ -27,6 +27,7 @@ import com.pocketssh.ui.connections.ConnectionEditScreen
 import com.pocketssh.ui.connections.ConnectionsScreen
 import com.pocketssh.ui.forwards.PortForwardsScreen
 import com.pocketssh.ui.screens.SettingsScreen
+import com.pocketssh.ui.sftp.SftpScreen
 import com.pocketssh.ui.snippets.SnippetsScreen
 import com.pocketssh.ui.terminal.TerminalScreen
 
@@ -103,7 +104,10 @@ fun PocketSshApp() {
                     }
                 ),
             ) {
-                TerminalScreen(onBack = { navController.popBackStack() })
+                TerminalScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
+                )
             }
             composable(Dest.Settings.route) {
                 SettingsScreen(onOpenSnippets = { navController.navigate("snippets") })
@@ -121,6 +125,17 @@ fun PocketSshApp() {
                 ),
             ) {
                 PortForwardsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = "sftp?connectionId={connectionId}",
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                SftpScreen(onBack = { navController.popBackStack() })
             }
         }
     }

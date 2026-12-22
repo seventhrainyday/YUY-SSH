@@ -173,6 +173,10 @@ class SessionManager @Inject constructor(
 
     fun emulatorFor(id: String): TerminalEmulator? = synchronized(lock) { live[id] }?.emulator
 
+    /** Live SSH session handle for a connection (null if not connected). Used by SFTP. */
+    fun handleFor(connectionId: Long): SshSessionHandle? =
+        synchronized(lock) { live[connectionId.toString()] }?.handle
+
     fun toggleCtrl(id: String) {
         val s = synchronized(lock) { live[id] } ?: return
         s.ctrlArmed = !s.ctrlArmed

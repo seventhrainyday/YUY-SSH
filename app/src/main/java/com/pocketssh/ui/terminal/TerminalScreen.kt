@@ -47,6 +47,7 @@ import org.connectbot.terminal.Terminal
 @Composable
 fun TerminalScreen(
     onBack: () -> Unit,
+    onOpenSftp: (Long) -> Unit = {},
     viewModel: TerminalViewModel = hiltViewModel(),
 ) {
     val sessions by viewModel.sessionList.collectAsStateWithLifecycle()
@@ -86,6 +87,9 @@ fun TerminalScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor(active?.status),
                 )
+            }
+            if (active != null) {
+                TextButton(onClick = { onOpenSftp(active.connectionId) }) { Text("SFTP") }
             }
         }
 

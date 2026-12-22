@@ -1,6 +1,7 @@
 package com.pocketssh.ssh
 
 import com.jcraft.jsch.ChannelDirectTCPIP
+import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
@@ -140,6 +141,64 @@ class JschEngine {
 
                 override fun stopRemoteForward(bindHost: String, bindPort: Int) {
                     runCatching { session.delPortForwardingR(bindHost, bindPort) }
+                }
+
+                // ---- SFTP ----
+                private val sftpLock = Any()
+
+                private fun <T> withSftp(block: (ChannelSftp) -> T): T =
+                    synchronized(sftpLock) {
+                        val ch = session.openChannel("sftp") as ChannelSftp
+                        ch.connect(config.connectTimeoutMs)
+                        try {
+                            block(ch)
+                        } finally {
+                            runCatching { ch.disconnect() }
+                        }
+                    }
+
+                override fun sftpList(path: String): List<SftpEntry> = withSftp { ch ->
+                    val prefix = if (path.endsWith("/")) path else "$path/"
+                    @Suppress("UNCHECKED_CAST")
+                    val vec = ch.ls(path) as java.util.Vector<ChannelSftp.LsEntry>
+                    val out = ArrayList<SftpEntry>()
+                    for (e in vec) {
+                        val name = e.filename
+                        if (name == "." || name == "..") continue
+                        val attrs = e.attrs
+                        out.add(
+                            SftpEntry(
+                                name = name,
+                                path = prefix + name,
+                                isDir = attrs.isDir,
+                                size = attrs.size,
+                                modifiedAt = attrs.mTime.toLong() * 1000L,
+                            )
+                        )
+                    }
+                    out.sortedWith(compareByDescending<SftpEntry> { it.isDir }.thenBy { it.name.lowercase() })
+                }
+
+                override fun sftpRead(path: String): ByteArray = withSftp { ch ->
+                    ch.get(path).use { it.readBytes() }
+                }
+
+                override fun sftpWrite(path: String, data: ByteArray) {
+                    withSftp { ch ->
+                        java.io.ByteArrayInputStream(data).use { ch.put(it, path, ChannelSftp.OVERWRITE) }
+                    }
+                }
+
+                override fun sftpDelete(path: String) {
+                    withSftp { ch -> ch.rm(path) }
+                }
+
+                override fun sftpMkdir(path: String) {
+                    withSftp { ch -> ch.mkdir(path) }
+                }
+
+                override fun sftpRename(oldPath: String, newPath: String) {
+                    withSftp { ch -> ch.rename(oldPath, newPath) }
                 }
 
                 override fun close() {
