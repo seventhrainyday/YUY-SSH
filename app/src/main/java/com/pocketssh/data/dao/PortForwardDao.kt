@@ -16,6 +16,9 @@ interface PortForwardDao {
     @Query("SELECT * FROM port_forwards WHERE connectionId = :connectionId AND autoStart = 1")
     suspend fun getAutoStart(connectionId: Long): List<PortForwardEntity>
 
+    @Query("SELECT * FROM port_forwards")
+    suspend fun getAll(): List<PortForwardEntity>
+
     @Insert
     suspend fun insert(forward: PortForwardEntity): Long
 

@@ -13,7 +13,7 @@ class BackupCodecTest {
     @Test
     fun encode_decode_roundtrip() {
         val data = BackupData(
-            version = 1,
+            version = 2,
             connections = listOf(
                 BackupConnection(
                     name = "vps-a", host = "10.0.0.1", port = 2222, username = "root",
@@ -31,6 +31,11 @@ class BackupCodecTest {
             ),
             snippets = listOf(BackupSnippet("ops", "df", "df -h")),
             knownHosts = listOf(BackupKnownHost("10.0.0.1", 2222, "ssh-ed25519", "SHA256:abc")),
+            proxies = listOf(BackupProxy("corp", "SOCKS5", "127.0.0.1", 1080, "u", "p")),
+            portForwards = listOf(
+                BackupPortForward("vps-a", "LOCAL", "127.0.0.1", 8080, "127.0.0.1", 80, true),
+                BackupPortForward("vps-a", "DYNAMIC", "127.0.0.1", 1080, "", 0, false),
+            ),
         )
         val json = BackupCodec.encode(data)
         assertEquals(data, BackupCodec.decode(json))

@@ -1,5 +1,7 @@
 package com.pocketssh.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +33,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketssh.ui.lock.canUseBiometric
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
@@ -45,12 +51,38 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     val activity = ctx as? FragmentActivity
     val biometricAvailable = remember { activity?.let { canUseBiometric(it) } ?: false }
+    val scope = rememberCoroutineScope()
 
     var pinDialog by remember { mutableStateOf(false) }
     var pendingEnable by remember { mutableStateOf(false) }
     var exportDialog by remember { mutableStateOf(false) }
-    var importDialog by remember { mutableStateOf(false) }
     var sshDialog by remember { mutableStateOf(false) }
+    var pendingExportPw by remember { mutableStateOf<String?>(null) }
+    var pendingImportPayload by remember { mutableStateOf<String?>(null) }
+    var importPassDialog by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val pw = pendingExportPw
+        if (uri != null && pw != null) viewModel.exportToUri(pw, uri)
+        pendingExportPw = null
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                } ?: ""
+                if (text.isNotBlank()) {
+                    pendingImportPayload = text
+                    importPassDialog = true
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -101,7 +133,7 @@ fun SettingsScreen(
 
         SectionTitle("备份")
         OutlinedButton(onClick = { exportDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("导出配置（加密）") }
-        OutlinedButton(onClick = { importDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("导入配置（加密）") }
+        OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("导入配置（加密）") }
         OutlinedButton(onClick = { sshDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("导入 ssh_config") }
 
         message?.let {
@@ -124,13 +156,22 @@ fun SettingsScreen(
         PassphraseDialog(
             title = "导出配置（设置口令）",
             onDismiss = { exportDialog = false },
-            onConfirm = { pw -> viewModel.export(pw); exportDialog = false },
+            onConfirm = { pw ->
+                exportDialog = false
+                pendingExportPw = pw
+                exportLauncher.launch("pocketssh-backup.enc")
+            },
         )
     }
-    if (importDialog) {
-        ImportDialog(
-            onDismiss = { importDialog = false },
-            onConfirm = { pw, payload -> viewModel.import(pw, payload); importDialog = false },
+    if (importPassDialog) {
+        PassphraseDialog(
+            title = "导入配置（输入口令）",
+            onDismiss = { importPassDialog = false; pendingImportPayload = null },
+            onConfirm = { pw ->
+                pendingImportPayload?.let { viewModel.import(pw, it) }
+                importPassDialog = false
+                pendingImportPayload = null
+            },
         )
     }
     if (sshDialog) {

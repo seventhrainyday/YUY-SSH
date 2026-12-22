@@ -1,6 +1,7 @@
 package com.pocketssh.ui.screens
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pocketssh.backup.BackupManager
@@ -53,13 +54,15 @@ class SettingsViewModel @Inject constructor(
         biometricEnabled.value = enabled
     }
 
-    fun export(passphrase: String) {
+    fun exportToUri(passphrase: String, uri: Uri) {
         viewModelScope.launch {
             try {
                 val payload = backupManager.exportEncrypted(passphrase)
-                val file = File(context.filesDir, "pocketssh-backup.enc")
-                withContext(Dispatchers.IO) { file.writeText(payload) }
-                _message.value = "已导出到 ${file.absolutePath}"
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray()) }
+                        ?: error("无法写入所选文件")
+                }
+                _message.value = "已导出加密配置"
             } catch (e: Throwable) {
                 _message.value = "导出失败：${e.message ?: e.javaClass.simpleName}"
             }
@@ -70,7 +73,8 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val s = backupManager.importEncrypted(passphrase, payload)
-                _message.value = "已导入：连接 ${s.connections}、片段 ${s.snippets}、已知主机 ${s.knownHosts}"
+                _message.value =
+                    "已导入：连接 ${s.connections}、片段 ${s.snippets}、已知主机 ${s.knownHosts}、代理 ${s.proxies}、转发 ${s.portForwards}"
             } catch (e: Throwable) {
                 _message.value = "导入失败：${e.message ?: e.javaClass.simpleName}"
             }
