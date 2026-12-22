@@ -108,16 +108,42 @@ fun HostDetailScreen(
 ) {
     val host by viewModel.host.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    HostDetailContent(
+        host = host,
+        status = status,
+        onBack = onBack,
+        onOpenTerminal = onOpenTerminal,
+        onOpenSftp = onOpenSftp,
+        onOpenForwards = onOpenForwards,
+        onEdit = onEdit,
+        onProbe = viewModel::probe,
+        onToggleFavorite = viewModel::toggleFavorite,
+    )
+}
 
+@Composable
+fun HostDetailContent(
+    host: HostDetailUi?,
+    status: HostStatus?,
+    onBack: (() -> Unit)?,
+    onOpenTerminal: (Long) -> Unit,
+    onOpenSftp: (Long) -> Unit,
+    onOpenForwards: (Long) -> Unit,
+    onEdit: (Long) -> Unit,
+    onProbe: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            if (onBack != null) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            }
             Text("主机详情", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             host?.let { h ->
-                IconButton(onClick = viewModel::toggleFavorite) {
+                IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (h.cw.connection.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = "收藏",
@@ -220,7 +246,7 @@ fun HostDetailScreen(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    FilledTonalButton(onClick = viewModel::probe) { Text("检测在线") }
+                    FilledTonalButton(onClick = onProbe) { Text("检测在线") }
                 }
             }
 

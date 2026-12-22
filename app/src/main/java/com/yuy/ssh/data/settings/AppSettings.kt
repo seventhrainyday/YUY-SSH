@@ -57,6 +57,16 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         prefs.edit().putBoolean(K_HAPTIC, v).apply()
     }
 
+    private val _keyboardKeyOrder = MutableStateFlow(parseOrder(prefs.getString(K_KB_ORDER, null)))
+    val keyboardKeyOrder: StateFlow<List<String>> = _keyboardKeyOrder.asStateFlow()
+    fun setKeyboardKeyOrder(v: List<String>) {
+        _keyboardKeyOrder.value = v
+        prefs.edit().putString(K_KB_ORDER, v.joinToString(",")).apply()
+    }
+
+    private fun parseOrder(s: String?): List<String> =
+        s?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+
     private companion object {
         const val K_THEME = "theme_mode"
         const val K_TERM_THEME = "terminal_theme"
@@ -64,5 +74,6 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         const val K_KEEP_ON = "keep_screen_on"
         const val K_KB2 = "keyboard_two_rows"
         const val K_HAPTIC = "haptics"
+        const val K_KB_ORDER = "keyboard_key_order"
     }
 }

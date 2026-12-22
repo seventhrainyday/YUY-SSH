@@ -31,6 +31,8 @@ class TerminalViewModel @Inject constructor(
     val terminalFontSp = appSettings.terminalFontSp
     val keepScreenOn = appSettings.keepScreenOn
     val keyboardTwoRows = appSettings.keyboardTwoRows
+    val keyboardKeyOrder = appSettings.keyboardKeyOrder
+    val haptics = appSettings.haptics
 
     val snippets: StateFlow<List<SnippetEntity>> = snippetRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -56,6 +58,7 @@ class TerminalViewModel @Inject constructor(
         appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
     fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
     fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
+    fun setKeyboardKeyOrder(labels: List<String>) = appSettings.setKeyboardKeyOrder(labels)
 
     /** Send a snippet's command to the active session, followed by Enter (CR). */
     fun sendSnippet(command: String) {

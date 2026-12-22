@@ -1,5 +1,10 @@
 package com.yuy.ssh.ui.terminal
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,12 +81,15 @@ fun TerminalScreen(
     var showSearch by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showKeyOrderDialog by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
 
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
+    val keyboardKeyOrder by viewModel.keyboardKeyOrder.collectAsStateWithLifecycle()
+    val haptics by viewModel.haptics.collectAsStateWithLifecycle()
     val termTheme = TerminalThemes.byId(terminalThemeId)
 
     val rootView = LocalView.current
@@ -88,6 +98,11 @@ fun TerminalScreen(
         onDispose { rootView.keepScreenOn = false }
     }
     var searchBridge by remember { mutableStateOf<TerminalSearchBridge?>(null) }
+
+    val orderedKeys = remember(keyboardKeyOrder) {
+        val labels = TerminalKeyOrder.reorder(SPECIAL_KEYS.map { it.first }, keyboardKeyOrder)
+        labels.mapNotNull { lbl -> SPECIAL_KEYS.firstOrNull { it.first == lbl } }
+    }
 
     LaunchedEffect(sessions.isEmpty()) {
         if (sessions.isEmpty()) onBack()
@@ -139,6 +154,7 @@ fun TerminalScreen(
                             text = { Text(if (keyboardTwoRows) "键盘栏：单行" else "键盘栏：两行") },
                             onClick = { showMenu = false; viewModel.setKeyboardTwoRows(!keyboardTwoRows) },
                         )
+                        DropdownMenuItem(text = { Text("键盘栏按键…") }, onClick = { showMenu = false; showKeyOrderDialog = true })
                         DropdownMenuItem(text = { Text("立即重连") }, onClick = {
                             showMenu = false
                             activeId?.let { viewModel.reconnectNow(it) }
@@ -178,19 +194,28 @@ fun TerminalScreen(
         }
 
         // ---- connection status banner ----
-        when (active?.status) {
-            ConnStatus.Connecting -> ConnectingBanner()
-            ConnStatus.Reconnecting -> ReconnectingBanner(
-                retryAtMs = active.retryAtMs,
-                retryCount = active.retryCount,
-                onNow = { activeId?.let { viewModel.reconnectNow(it) } },
-                onCancel = { activeId?.let { viewModel.cancelReconnect(it) } },
-            )
-            ConnStatus.Disconnected -> DisconnectedBanner(
-                error = active.error,
-                onReconnect = { activeId?.let { viewModel.reconnectNow(it) } },
-            )
-            else -> {}
+        val bannerVisible = active?.status == ConnStatus.Connecting ||
+            active?.status == ConnStatus.Reconnecting ||
+            active?.status == ConnStatus.Disconnected
+        AnimatedVisibility(
+            visible = bannerVisible,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            when (active?.status) {
+                ConnStatus.Connecting -> ConnectingBanner()
+                ConnStatus.Reconnecting -> ReconnectingBanner(
+                    retryAtMs = active.retryAtMs,
+                    retryCount = active.retryCount,
+                    onNow = { activeId?.let { viewModel.reconnectNow(it) } },
+                    onCancel = { activeId?.let { viewModel.cancelReconnect(it) } },
+                )
+                ConnStatus.Disconnected -> DisconnectedBanner(
+                    error = active.error,
+                    onReconnect = { activeId?.let { viewModel.reconnectNow(it) } },
+                )
+                else -> {}
+            }
         }
 
         val emulator = activeId?.let { viewModel.emulatorFor(it) }
@@ -220,6 +245,8 @@ fun TerminalScreen(
                 onOpenSnippets = { showSnippets = true },
                 onOpenSearch = { showSearch = true },
                 twoRows = keyboardTwoRows,
+                keys = orderedKeys,
+                haptics = haptics,
             )
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -256,6 +283,14 @@ fun TerminalScreen(
             currentId = terminalThemeId,
             onPick = { viewModel.setTerminalTheme(it); showThemeDialog = false },
             onDismiss = { showThemeDialog = false },
+        )
+    }
+
+    if (showKeyOrderDialog) {
+        KeyOrderDialog(
+            keys = orderedKeys,
+            onSave = { viewModel.setKeyboardKeyOrder(it); showKeyOrderDialog = false },
+            onDismiss = { showKeyOrderDialog = false },
         )
     }
 }
@@ -491,6 +526,8 @@ private fun KeyboardBar(
     onOpenSnippets: () -> Unit,
     onOpenSearch: () -> Unit,
     twoRows: Boolean = false,
+    keys: List<Pair<String, String>> = SPECIAL_KEYS,
+    haptics: Boolean = true,
 ) {
     if (!twoRows) {
         Row(
@@ -501,41 +538,45 @@ private fun KeyboardBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KeyButton("片段", active = false, onClick = onOpenSnippets)
-            KeyButton("搜索", active = false, onClick = onOpenSearch)
-            KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
-            KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
-            SPECIAL_KEYS.forEach { (label, seq) -> KeyButton(label, active = false, onClick = { onSpecial(seq) }) }
+            KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
+            KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
+            KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
+            KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
+            keys.forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
         }
     } else {
-        val split = 6
+        val split = (keys.size + 1) / 2
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                KeyButton("片段", active = false, onClick = onOpenSnippets)
-                KeyButton("搜索", active = false, onClick = onOpenSearch)
-                KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
-                KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
-                SPECIAL_KEYS.take(split).forEach { (label, seq) -> KeyButton(label, active = false, onClick = { onSpecial(seq) }) }
+                KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
+                KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
+                KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
+                KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
+                keys.take(split).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SPECIAL_KEYS.drop(split).forEach { (label, seq) -> KeyButton(label, active = false, onClick = { onSpecial(seq) }) }
+                keys.drop(split).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
             }
         }
     }
 }
 
 @Composable
-private fun KeyButton(label: String, active: Boolean, onClick: () -> Unit) {
+private fun KeyButton(label: String, active: Boolean, haptics: Boolean, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     FilledTonalButton(
-        onClick = onClick,
+        onClick = {
+            if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            onClick()
+        },
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
         modifier = Modifier.height(40.dp),
         colors = if (active) {
@@ -550,6 +591,54 @@ private fun KeyButton(label: String, active: Boolean, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
+
+@Composable
+private fun KeyOrderDialog(
+    keys: List<Pair<String, String>>,
+    onSave: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var order by remember(keys) { mutableStateOf(keys.map { it.first }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("键盘栏按键顺序") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                order.forEachIndexed { i, label ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {
+                            if (i > 0) {
+                                val m = order.toMutableList()
+                                val t = m[i - 1]; m[i - 1] = m[i]; m[i] = t
+                                order = m
+                            }
+                        }, enabled = i > 0) { Text("↑") }
+                        TextButton(onClick = {
+                            if (i < order.lastIndex) {
+                                val m = order.toMutableList()
+                                val t = m[i + 1]; m[i + 1] = m[i]; m[i] = t
+                                order = m
+                            }
+                        }, enabled = i < order.lastIndex) { Text("↓") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(order) }) { Text("保存") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { order = SPEC_KEYS_DEFAULT }) { Text("恢复默认") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
+}
+
+private val SPEC_KEYS_DEFAULT: List<String> = SPECIAL_KEYS.map { it.first }
 
 @Composable
 private fun HostKeyDialog(

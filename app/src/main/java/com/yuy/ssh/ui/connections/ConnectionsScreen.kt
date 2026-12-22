@@ -41,6 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,7 +62,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.yuy.ssh.data.model.ConnectionWithTags
+import com.yuy.ssh.ui.hostdetail.HostDetailContent
+import com.yuy.ssh.ui.hostdetail.HostDetailUi
 import com.yuy.ssh.ui.theme.StatusErr
 import com.yuy.ssh.ui.theme.StatusOk
 
@@ -102,6 +113,8 @@ fun ConnectionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val wide = LocalConfiguration.current.screenWidthDp >= 840
+    var detailId by remember { mutableStateOf<Long?>(null) }
 
     var pendingDelete by remember { mutableStateOf<ConnectionWithTags?>(null) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
@@ -117,7 +130,7 @@ fun ConnectionsScreen(
         onOpen = { id -> viewModel.onConnectionOpened(id); onOpen(id) },
         onOpenSftp = onOpenSftp,
         onOpenForwards = onOpenForwards,
-        onOpenDetail = onOpenDetail,
+        onOpenDetail = { id -> if (wide) detailId = id else onOpenDetail(id) },
         onEdit = onEdit,
         onDelete = { id -> pendingDelete = state.connections.firstOrNull { it.connection.id == id } },
         onEnterSelection = viewModel::enterSelection,
@@ -131,7 +144,35 @@ fun ConnectionsScreen(
         onClearMessage = viewModel::clearMessage,
     )
 
-    HostsContent(state = state, message = message, actions = actions)
+    if (wide) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                HostsContent(state = state, message = message, actions = actions)
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                val cw = state.connections.firstOrNull { it.connection.id == detailId }
+                if (cw == null) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("选择一台主机查看详情", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    HostDetailContent(
+                        host = HostDetailUi(cw, state.groups.firstOrNull { it.id == cw.connection.groupId }?.name),
+                        status = state.statuses[cw.connection.id],
+                        onBack = { detailId = null },
+                        onOpenTerminal = actions.onOpen,
+                        onOpenSftp = actions.onOpenSftp,
+                        onOpenForwards = actions.onOpenForwards,
+                        onEdit = actions.onEdit,
+                        onProbe = { actions.onProbe(cw.connection.id) },
+                        onToggleFavorite = { actions.onToggleFavorite(cw) },
+                    )
+                }
+            }
+        }
+    } else {
+        HostsContent(state = state, message = message, actions = actions)
+    }
 
     pendingDelete?.let { cw ->
         AlertDialog(
@@ -262,7 +303,7 @@ fun HostsContent(
                 SortChip("到期", state.sort == HostSort.EXPIRY) { actions.onSort(HostSort.EXPIRY) }
             }
 
-            if (state.selection.isNotEmpty()) {
+            AnimatedVisibility(visible = state.selection.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -384,6 +425,27 @@ private fun HostCard(
 ) {
     val c = cw.connection
     var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            if (v == SwipeToDismissBoxValue.EndToStart) actions.onOpen(c.id)
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        gesturesEnabled = !selecting,
+        backgroundContent = {
+            Box(
+                modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text("连接", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -397,7 +459,7 @@ private fun HostCard(
                     .fillMaxWidth()
                     .combinedClickable(
                         onClick = { if (selecting) actions.onToggleSelection(c.id) else actions.onOpenDetail(c.id) },
-                        onLongClick = { menu = true },
+                        onLongClick = { runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; menu = true },
                     )
                     .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -489,6 +551,7 @@ private fun HostCard(
                 DropdownMenuItem(text = { Text("删除") }, onClick = { menu = false; actions.onDelete(c.id) })
             }
         }
+    }
     }
 }
 
