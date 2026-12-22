@@ -18,6 +18,16 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Per-ABI APKs (+ one universal APK): avoids shipping all 4 ABIs in every install.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     val yuyKeystore = System.getenv("YUY_KEYSTORE")
     signingConfigs {
         if (!yuyKeystore.isNullOrBlank()) {
