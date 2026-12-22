@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +45,8 @@ fun PortForwardsScreen(
     viewModel: PortForwardsViewModel = hiltViewModel(),
 ) {
     val forwards by viewModel.forwards.collectAsStateWithLifecycle()
+    val states by viewModel.states.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     var dialogVisible by remember { mutableStateOf(false) }
     var dialogTarget by remember { mutableStateOf<PortForwardEntity?>(null) }
 
@@ -87,6 +90,24 @@ fun PortForwardsScreen(
                                     color = if (f.autoStart) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                val st = states[f.id]
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val text = when {
+                                        st?.running == true -> "运行中" + (st.actualPort?.let { " :$it" } ?: "")
+                                        st?.error != null -> "失败：${st.error}"
+                                        else -> "已停止"
+                                    }
+                                    val color = when {
+                                        st?.running == true -> MaterialTheme.colorScheme.primary
+                                        st?.error != null -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    Text(text, style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.weight(1f))
+                                    if (f.type == ForwardType.LOCAL && st?.running == true) {
+                                        TextButton(onClick = { openBrowser(ctx, st.actualPort ?: f.bindPort) }) { Text("浏览器打开") }
+                                    }
+                                    TextButton(onClick = { viewModel.toggle(f) }) { Text(if (st?.running == true) "停止" else "启动") }
+                                }
                             }
                         }
                     }
@@ -204,4 +225,14 @@ private fun PortForwardDialog(
             }
         },
     )
+}
+
+private fun openBrowser(ctx: android.content.Context, port: Int) {
+    runCatching {
+        val uri = android.net.Uri.parse("http://127.0.0.1:$port")
+        ctx.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
 }

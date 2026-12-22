@@ -89,6 +89,7 @@ data class HostsActions(
     val onOpenDetail: (Long) -> Unit = {},
     val onEdit: (Long) -> Unit = {},
     val onDelete: (Long) -> Unit = {},
+    val onClone: (Long) -> Unit = {},
     val onEnterSelection: (Long) -> Unit = {},
     val onToggleSelection: (Long) -> Unit = {},
     val onClearSelection: () -> Unit = {},
@@ -133,6 +134,7 @@ fun ConnectionsScreen(
         onOpenDetail = { id -> if (wide) detailId = id else onOpenDetail(id) },
         onEdit = onEdit,
         onDelete = { id -> pendingDelete = state.connections.firstOrNull { it.connection.id == id } },
+        onClone = viewModel::clone,
         onEnterSelection = viewModel::enterSelection,
         onToggleSelection = viewModel::toggleSelection,
         onClearSelection = viewModel::clearSelection,
@@ -548,6 +550,7 @@ private fun HostCard(
                     onClick = { menu = false; actions.onCopy("${c.username}@${c.host}:${c.port}") },
                 )
                 DropdownMenuItem(text = { Text("多选") }, onClick = { menu = false; actions.onEnterSelection(c.id) })
+                DropdownMenuItem(text = { Text("克隆") }, onClick = { menu = false; actions.onClone(c.id) })
                 DropdownMenuItem(text = { Text("编辑") }, onClick = { menu = false; actions.onEdit(c.id) })
                 DropdownMenuItem(text = { Text("删除") }, onClick = { menu = false; actions.onDelete(c.id) })
             }

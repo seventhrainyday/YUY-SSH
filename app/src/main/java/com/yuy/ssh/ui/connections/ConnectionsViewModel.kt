@@ -123,6 +123,11 @@ class ConnectionsViewModel @Inject constructor(
         repo.touchLastUsed(id)
     }
 
+    fun clone(id: Long) = viewModelScope.launch {
+        repo.cloneConnection(id)
+        _message.value = "已克隆主机"
+    }
+
     fun delete(id: Long) = viewModelScope.launch {
         repo.deleteConnection(id)
         controls.update { it.copy(selection = it.selection - id) }

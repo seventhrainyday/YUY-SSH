@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +44,8 @@ fun SnippetsScreen(
     viewModel: SnippetsViewModel = hiltViewModel(),
 ) {
     val snippets by viewModel.snippets.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
     var dialogVisible by remember { mutableStateOf(false) }
     var dialogTarget by remember { mutableStateOf<SnippetEntity?>(null) }
 
@@ -63,7 +67,19 @@ fun SnippetsScreen(
                 )
             }
 
-            if (snippets.isEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("搜索片段（名称 / 命令 / 分类）") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            val filtered = snippets.filter {
+                query.isBlank() || it.title.contains(query, true) || it.command.contains(query, true) ||
+                    it.category.contains(query, true)
+            }
+            if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
                         "还没有片段。点右下角 + 新建（例如 df -h）。",
@@ -78,7 +94,7 @@ fun SnippetsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    snippets.groupBy { it.category.ifBlank { "未分类" } }.forEach { (category, list) ->
+                    filtered.groupBy { it.category.ifBlank { "未分类" } }.forEach { (category, list) ->
                         item(key = "hdr-$category") {
                             Text(
                                 text = category,
@@ -87,7 +103,7 @@ fun SnippetsScreen(
                                 modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                             )
                         }
-                        items(list, key = { it.id }) { snippet ->
+                        items(list.sortedByDescending { it.id in favorites }, key = { it.id }) { snippet ->
                             Card(
                                 onClick = {
                                     dialogTarget = snippet
@@ -95,16 +111,26 @@ fun SnippetsScreen(
                                 },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                                    Text(snippet.title, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        text = snippet.command,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f).padding(16.dp)) {
+                                        Text(snippet.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            text = snippet.command,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.toggleFavorite(snippet.id) }) {
+                                        Icon(
+                                            imageVector = if (snippet.id in favorites) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                            contentDescription = "收藏",
+                                            tint = if (snippet.id in favorites) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }

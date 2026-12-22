@@ -13,6 +13,7 @@ import com.yuy.ssh.data.entity.GroupEntity
 import com.yuy.ssh.data.entity.ProxyEntity
 import com.yuy.ssh.data.entity.TagEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -118,6 +119,38 @@ class ConnectionRepository @Inject constructor(
             )
         }
         return id
+    }
+
+    /** Duplicates a connection (name + " 副本"), copying secret, tags, jumps, group, identity. */
+    suspend fun cloneConnection(id: Long): Long? {
+        val cw = connectionDao.getById(id) ?: return null
+        val c = cw.connection
+        val secret = c.credentialAlias?.let { secretsStore.get(it) } ?: ""
+        val groupName = c.groupId?.let { gid ->
+            groupDao.observeAll().first().firstOrNull { it.id == gid }?.name
+        } ?: ""
+        val newId = saveConnection(
+            ConnectionInput(
+                name = c.name.ifBlank { c.host } + " 副本",
+                host = c.host,
+                port = c.port,
+                username = c.username,
+                authType = c.authType,
+                secret = secret,
+                proxyId = c.proxyId,
+                jumpIds = connectionDao.getJumpIds(id),
+                postLoginCommand = c.postLoginCommand,
+                vendor = c.vendor,
+                region = c.region,
+                expireAt = c.expireAt,
+                notes = c.notes,
+                groupName = groupName,
+                tagNames = cw.tags.map { it.name },
+                isFavorite = false,
+            )
+        )
+        c.identityId?.let { connectionDao.setIdentity(newId, it, System.currentTimeMillis()) }
+        return newId
     }
 
     suspend fun setConnectionIdentity(id: Long, identityId: Long?) =

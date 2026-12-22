@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +63,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.data.entity.SnippetEntity
 import com.yuy.ssh.session.SessionManager
+import com.yuy.ssh.ui.snippets.SnippetUtils
 import com.yuy.ssh.ui.theme.TerminalThemes
 import kotlinx.coroutines.delay
 import org.connectbot.terminal.TerminalSearchBridge
@@ -78,6 +81,8 @@ fun TerminalScreen(
     val snippets by viewModel.snippets.collectAsStateWithLifecycle()
     val active = sessions.firstOrNull { it.id == activeId }
     var showSnippets by remember { mutableStateOf(false) }
+    var snippetForPlaceholders by remember { mutableStateOf<String?>(null) }
+    var snippetDanger by remember { mutableStateOf<String?>(null) }
     var showSearch by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -268,9 +273,38 @@ fun TerminalScreen(
             snippets = snippets,
             onDismiss = { showSnippets = false },
             onPick = { command ->
-                viewModel.sendSnippet(command)
                 showSnippets = false
+                when {
+                    SnippetUtils.placeholders(command).isNotEmpty() -> snippetForPlaceholders = command
+                    SnippetUtils.isDangerous(command) -> snippetDanger = command
+                    else -> viewModel.sendSnippet(command)
+                }
             },
+        )
+    }
+
+    snippetForPlaceholders?.let { cmd ->
+        SnippetPlaceholderDialog(
+            command = cmd,
+            onDismiss = { snippetForPlaceholders = null },
+            onConfirm = { values ->
+                val rendered = SnippetUtils.render(cmd, values)
+                snippetForPlaceholders = null
+                if (SnippetUtils.isDangerous(rendered)) snippetDanger = rendered else viewModel.sendSnippet(rendered)
+            },
+        )
+    }
+    snippetDanger?.let { cmd ->
+        AlertDialog(
+            onDismissRequest = { snippetDanger = null },
+            title = { Text("危险命令确认") },
+            text = { Text("即将发送：\n$cmd\n\n此命令可能造成破坏，确认发送？") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.sendSnippet(cmd); snippetDanger = null }) {
+                    Text("确认发送", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { snippetDanger = null }) { Text("取消") } },
         )
     }
 
@@ -682,5 +716,35 @@ private fun HostKeyDialog(
         },
         confirmButton = { TextButton(onClick = onAccept) { Text(if (changed) "仍然信任" else "信任并继续") } },
         dismissButton = { TextButton(onClick = onReject) { Text("拒绝") } },
+    )
+}
+
+@Composable
+private fun SnippetPlaceholderDialog(
+    command: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Map<String, String>) -> Unit,
+) {
+    val names = SnippetUtils.placeholders(command)
+    val values = remember(command) { mutableStateMapOf<String, String>().apply { names.forEach { put(it, "") } } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("填充变量") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                names.forEach { n ->
+                    OutlinedTextField(
+                        value = values[n] ?: "",
+                        onValueChange = { values[n] = it },
+                        label = { Text(n) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(values.toMap()) }) { Text("发送") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }

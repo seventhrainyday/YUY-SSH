@@ -67,6 +67,17 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
     private fun parseOrder(s: String?): List<String> =
         s?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
+    // ---- snippet favorites ----
+    private val _favoriteSnippets = MutableStateFlow(parseLongSet(prefs.getString(K_FAV_SNIPPETS, null)))
+    val favoriteSnippets: StateFlow<Set<Long>> = _favoriteSnippets.asStateFlow()
+    fun toggleFavoriteSnippet(id: Long) {
+        val next = _favoriteSnippets.value.let { if (id in it) it - id else it + id }
+        _favoriteSnippets.value = next
+        prefs.edit().putString(K_FAV_SNIPPETS, next.joinToString(",")).apply()
+    }
+    private fun parseLongSet(s: String?): Set<Long> =
+        s?.split(",")?.mapNotNull { it.trim().toLongOrNull() }?.toSet() ?: emptySet()
+
     // ---- security extras ----
     private val _secureScreen = MutableStateFlow(prefs.getBoolean(K_SECURE, false))
     val secureScreen: StateFlow<Boolean> = _secureScreen.asStateFlow()
@@ -100,5 +111,6 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         const val K_SECURE = "secure_screen"
         const val K_CLEAR_CLIP = "clear_clipboard_bg"
         const val K_EXPIRY_REMINDER = "expiry_reminder"
+        const val K_FAV_SNIPPETS = "favorite_snippets"
     }
 }
