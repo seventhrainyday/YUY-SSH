@@ -90,6 +90,7 @@ data class HostsActions(
     val onEdit: (Long) -> Unit = {},
     val onDelete: (Long) -> Unit = {},
     val onClone: (Long) -> Unit = {},
+    val onQr: (Long) -> Unit = {},
     val onEnterSelection: (Long) -> Unit = {},
     val onToggleSelection: (Long) -> Unit = {},
     val onClearSelection: () -> Unit = {},
@@ -116,6 +117,7 @@ fun ConnectionsScreen(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val wide = LocalConfiguration.current.screenWidthDp >= 840
     var detailId by remember { mutableStateOf<Long?>(null) }
+    var qrFor by remember { mutableStateOf<ConnectionWithTags?>(null) }
 
     var pendingDelete by remember { mutableStateOf<ConnectionWithTags?>(null) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
@@ -135,6 +137,7 @@ fun ConnectionsScreen(
         onEdit = onEdit,
         onDelete = { id -> pendingDelete = state.connections.firstOrNull { it.connection.id == id } },
         onClone = viewModel::clone,
+        onQr = { id -> qrFor = state.connections.firstOrNull { it.connection.id == id } },
         onEnterSelection = viewModel::enterSelection,
         onToggleSelection = viewModel::toggleSelection,
         onClearSelection = viewModel::clearSelection,
@@ -201,6 +204,14 @@ fun ConnectionsScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { Text("取消") } },
+        )
+    }
+
+    qrFor?.let { cw ->
+        QrExportDialog(
+            cw = cw,
+            groupName = state.groups.firstOrNull { it.id == cw.connection.groupId }?.name,
+            onDismiss = { qrFor = null },
         )
     }
 }
@@ -550,6 +561,7 @@ private fun HostCard(
                     onClick = { menu = false; actions.onCopy("${c.username}@${c.host}:${c.port}") },
                 )
                 DropdownMenuItem(text = { Text("多选") }, onClick = { menu = false; actions.onEnterSelection(c.id) })
+                DropdownMenuItem(text = { Text("二维码") }, onClick = { menu = false; actions.onQr(c.id) })
                 DropdownMenuItem(text = { Text("克隆") }, onClick = { menu = false; actions.onClone(c.id) })
                 DropdownMenuItem(text = { Text("编辑") }, onClick = { menu = false; actions.onEdit(c.id) })
                 DropdownMenuItem(text = { Text("删除") }, onClick = { menu = false; actions.onDelete(c.id) })

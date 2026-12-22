@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ fun ToolsScreen(
     onOpenKnownHosts: () -> Unit = {},
     onOpenProxies: () -> Unit = {},
     onOpenIdentities: () -> Unit = {},
+    onOpenQrImport: () -> Unit = {},
 ) {
     var soon by remember { mutableStateOf<String?>(null) }
 
@@ -51,6 +53,7 @@ fun ToolsScreen(
         ToolRow(Icons.Filled.VpnKey, "密钥库", "生成 / 导入私钥，绑定多台主机", onClick = onOpenIdentities)
         ToolRow(Icons.Filled.VerifiedUser, "已知主机", "查看 / 删除已信任主机指纹", onClick = onOpenKnownHosts)
         ToolRow(Icons.Filled.Wifi, "代理", "SOCKS5 / HTTP，连通性测试", onClick = onOpenProxies)
+        ToolRow(Icons.Filled.QrCode2, "二维码导入连接", "粘贴导出文本（不含密码）", onClick = onOpenQrImport)
     }
 
     soon?.let { name ->
