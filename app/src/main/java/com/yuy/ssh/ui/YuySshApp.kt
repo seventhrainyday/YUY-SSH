@@ -2,8 +2,10 @@ package com.yuy.ssh.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -27,12 +29,17 @@ import com.yuy.ssh.ui.connections.ConnectionEditScreen
 import com.yuy.ssh.ui.connections.ConnectionsScreen
 import com.yuy.ssh.ui.forwards.PortForwardsScreen
 import com.yuy.ssh.ui.screens.SettingsScreen
+import com.yuy.ssh.ui.sessions.SessionsScreen
 import com.yuy.ssh.ui.sftp.SftpScreen
 import com.yuy.ssh.ui.snippets.SnippetsScreen
 import com.yuy.ssh.ui.terminal.TerminalScreen
+import com.yuy.ssh.ui.tools.PickConnectionScreen
+import com.yuy.ssh.ui.tools.ToolsScreen
 
 private enum class Dest(val route: String, val labelRes: Int, val icon: ImageVector) {
-    Connections("connections", R.string.nav_connections, Icons.Outlined.Terminal),
+    Hosts("hosts", R.string.nav_hosts, Icons.Outlined.Terminal),
+    Sessions("sessions", R.string.nav_sessions, Icons.Outlined.ViewList),
+    Tools("tools", R.string.nav_tools, Icons.Outlined.Build),
     Settings("settings", R.string.nav_settings, Icons.Outlined.Settings),
 }
 
@@ -71,10 +78,10 @@ fun YuySshApp() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Dest.Connections.route,
+            startDestination = Dest.Hosts.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(Dest.Connections.route) {
+            composable(Dest.Hosts.route) {
                 ConnectionsScreen(
                     onAdd = { navController.navigate("edit") },
                     onEdit = { id -> navController.navigate("edit?connectionId=$id") },
@@ -110,11 +117,27 @@ fun YuySshApp() {
                     onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
                 )
             }
+            composable(Dest.Sessions.route) {
+                SessionsScreen(onOpen = { id -> navController.navigate("terminal?connectionId=$id") })
+            }
+            composable(Dest.Tools.route) {
+                ToolsScreen(
+                    onOpenSnippets = { navController.navigate("snippets") },
+                    onOpenForwards = { navController.navigate("pick-forward-connection") },
+                )
+            }
             composable(Dest.Settings.route) {
-                SettingsScreen(onOpenSnippets = { navController.navigate("snippets") })
+                SettingsScreen()
             }
             composable("snippets") {
                 SnippetsScreen(onBack = { navController.popBackStack() })
+            }
+            composable("pick-forward-connection") {
+                PickConnectionScreen(
+                    title = "端口转发 · 选择主机",
+                    onBack = { navController.popBackStack() },
+                    onPick = { id -> navController.navigate("forwards?connectionId=$id") },
+                )
             }
             composable(
                 route = "forwards?connectionId={connectionId}",

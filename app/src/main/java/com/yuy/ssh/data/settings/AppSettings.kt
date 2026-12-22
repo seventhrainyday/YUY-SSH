@@ -1,0 +1,68 @@
+package com.yuy.ssh.data.settings
+
+import android.content.Context
+import com.yuy.ssh.ui.theme.ThemeMode
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Small preference store for appearance / terminal options (SharedPreferences). */
+@Singleton
+class AppSettings @Inject constructor(@ApplicationContext context: Context) {
+
+    private val prefs = context.getSharedPreferences("yuy_settings", Context.MODE_PRIVATE)
+
+    private val _themeMode = MutableStateFlow(ThemeMode.fromName(prefs.getString(K_THEME, null)))
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+    fun setThemeMode(v: ThemeMode) {
+        _themeMode.value = v
+        prefs.edit().putString(K_THEME, v.name).apply()
+    }
+
+    private val _terminalThemeId = MutableStateFlow(prefs.getString(K_TERM_THEME, null) ?: "midnight")
+    val terminalThemeId: StateFlow<String> = _terminalThemeId.asStateFlow()
+    fun setTerminalThemeId(v: String) {
+        _terminalThemeId.value = v
+        prefs.edit().putString(K_TERM_THEME, v).apply()
+    }
+
+    private val _terminalFontSp = MutableStateFlow(prefs.getFloat(K_FONT, 12f))
+    val terminalFontSp: StateFlow<Float> = _terminalFontSp.asStateFlow()
+    fun setTerminalFontSp(v: Float) {
+        _terminalFontSp.value = v
+        prefs.edit().putFloat(K_FONT, v).apply()
+    }
+
+    private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
+    val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
+    fun setKeepScreenOn(v: Boolean) {
+        _keepScreenOn.value = v
+        prefs.edit().putBoolean(K_KEEP_ON, v).apply()
+    }
+
+    private val _keyboardTwoRows = MutableStateFlow(prefs.getBoolean(K_KB2, false))
+    val keyboardTwoRows: StateFlow<Boolean> = _keyboardTwoRows.asStateFlow()
+    fun setKeyboardTwoRows(v: Boolean) {
+        _keyboardTwoRows.value = v
+        prefs.edit().putBoolean(K_KB2, v).apply()
+    }
+
+    private val _haptics = MutableStateFlow(prefs.getBoolean(K_HAPTIC, true))
+    val haptics: StateFlow<Boolean> = _haptics.asStateFlow()
+    fun setHaptics(v: Boolean) {
+        _haptics.value = v
+        prefs.edit().putBoolean(K_HAPTIC, v).apply()
+    }
+
+    private companion object {
+        const val K_THEME = "theme_mode"
+        const val K_TERM_THEME = "terminal_theme"
+        const val K_FONT = "terminal_font_sp"
+        const val K_KEEP_ON = "keep_screen_on"
+        const val K_KB2 = "keyboard_two_rows"
+        const val K_HAPTIC = "haptics"
+    }
+}

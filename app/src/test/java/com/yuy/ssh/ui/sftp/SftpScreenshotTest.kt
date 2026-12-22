@@ -13,6 +13,7 @@ import com.yuy.ssh.session.TransferDirection
 import com.yuy.ssh.session.TransferState
 import com.yuy.ssh.session.TransferUi
 import com.yuy.ssh.ssh.SftpEntry
+import com.yuy.ssh.ui.theme.ThemeMode
 import com.yuy.ssh.ui.theme.YuySshTheme
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +75,7 @@ class SftpScreenshotTest {
     @Test
     fun sftp_list_dark() {
         rule.setContent {
-            YuySshTheme(darkTheme = true) {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     SftpContent(state = sampleState(), transfers = sampleTransfers())
                 }
@@ -85,12 +86,25 @@ class SftpScreenshotTest {
     }
 
     @Test
+    fun sftp_list_light() {
+        rule.setContent {
+            YuySshTheme(themeMode = ThemeMode.LIGHT) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SftpContent(state = sampleState(), transfers = sampleTransfers())
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("sftp-list-light.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
+    }
+
+    @Test
     fun sftp_selection_dark() {
         val st = sampleState().copy(
             selection = setOf("/home/deploy/app.log", "/home/deploy/nginx.conf"),
         )
         rule.setContent {
-            YuySshTheme(darkTheme = true) {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     SftpContent(state = st, transfers = emptyList())
                 }

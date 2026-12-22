@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,13 +37,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.data.entity.SnippetEntity
 import com.yuy.ssh.session.SessionManager
+import com.yuy.ssh.ui.theme.TerminalThemes
 import org.connectbot.terminal.TerminalSearchBridge
 import org.connectbot.terminal.Terminal
 @Composable
@@ -58,6 +62,17 @@ fun TerminalScreen(
     val active = sessions.firstOrNull { it.id == activeId }
     var showSnippets by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+
+    val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
+    val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
+    val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val termTheme = TerminalThemes.byId(terminalThemeId)
+
+    val rootView = LocalView.current
+    DisposableEffect(keepScreenOn) {
+        rootView.keepScreenOn = keepScreenOn
+        onDispose { rootView.keepScreenOn = false }
+    }
     var searchBridge by remember { mutableStateOf<TerminalSearchBridge?>(null) }
 
     LaunchedEffect(sessions.isEmpty()) {
@@ -121,11 +136,17 @@ fun TerminalScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                backgroundColor = Color(0xFF0B0F14),
-                foregroundColor = Color(0xFFE6EDF3),
+                backgroundColor = termTheme.background,
+                foregroundColor = termTheme.foreground,
+                initialFontSize = terminalFontSp.sp,
+                minFontSize = (terminalFontSp - 4f).coerceAtLeast(6f).sp,
+                maxFontSize = (terminalFontSp + 18f).sp,
                 keyboardEnabled = true,
                 onSearchBridgeAvailable = { searchBridge = it },
             )
+            LaunchedEffect(emulator, terminalThemeId) {
+                runCatching { emulator.setAnsiPalette(TerminalThemes.ansiArgb(termTheme)) }
+            }
 
             val id = activeId
             KeyboardBar(

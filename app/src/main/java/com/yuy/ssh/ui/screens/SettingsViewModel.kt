@@ -8,8 +8,10 @@ import com.yuy.ssh.backup.BackupManager
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.lock.AppLockManager
 import com.yuy.ssh.sshconfig.SshConfigParser
+import com.yuy.ssh.ui.theme.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -26,8 +28,23 @@ class SettingsViewModel @Inject constructor(
     private val appLockManager: AppLockManager,
     private val backupManager: BackupManager,
     private val connectionRepo: ConnectionRepository,
+    private val appSettings: AppSettings,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    // ---- appearance / terminal prefs ----
+    val themeMode = appSettings.themeMode
+    val terminalThemeId = appSettings.terminalThemeId
+    val terminalFontSp = appSettings.terminalFontSp
+    val keepScreenOn = appSettings.keepScreenOn
+    val keyboardTwoRows = appSettings.keyboardTwoRows
+
+    fun setThemeMode(mode: ThemeMode) = appSettings.setThemeMode(mode)
+    fun setTerminalTheme(id: String) = appSettings.setTerminalThemeId(id)
+    fun changeFontSize(delta: Float) =
+        appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
+    fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
+    fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
 
     val lockEnabled = MutableStateFlow(appLockManager.isEnabled())
     val biometricEnabled = MutableStateFlow(appLockManager.isBiometricEnabled())

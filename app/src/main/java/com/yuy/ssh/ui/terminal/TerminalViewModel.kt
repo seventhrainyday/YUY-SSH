@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.data.entity.SnippetEntity
 import com.yuy.ssh.data.repo.SnippetRepository
+import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,12 +19,17 @@ import javax.inject.Inject
 class TerminalViewModel @Inject constructor(
     private val sessions: SessionManager,
     snippetRepository: SnippetRepository,
+    appSettings: AppSettings,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     val sessionList: StateFlow<List<SessionManager.SessionUi>> = sessions.sessions
     val activeId: StateFlow<String?> = sessions.activeId
     val hostKeyPrompt: StateFlow<HostKeyPrompt?> = sessions.hostKeyPrompt
+
+    val terminalThemeId = appSettings.terminalThemeId
+    val terminalFontSp = appSettings.terminalFontSp
+    val keepScreenOn = appSettings.keepScreenOn
 
     val snippets: StateFlow<List<SnippetEntity>> = snippetRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

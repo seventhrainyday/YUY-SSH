@@ -6,10 +6,12 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.1.0**（versionCode 4）· 当前阶段：阶段一（SFTP 文件管理器）已交付
+**版本 1.2.0**（versionCode 5）· 阶段一（SFTP）已交付；**阶段二进行中**（设计系统 + 四页导航已落地）
 
 ## 功能（已实测/可验证的部分）
 
+- **界面与主题**：深/浅/跟随系统三档主题（`ThemeMode`）、8dp 间距与圆角令牌、`TerminalTheme` 5 套终端配色、字号可调、屏幕常亮
+- **四页导航**：底部 `主机 / 会话 / 工具 / 设置`；会话页列出活跃会话，工具页收拢 片段 / 端口转发（密钥库·已知主机·代理为阶段三占位）
 - **连接管理**：增删改查 / 分组 / 标签 / 搜索 / 收藏 / 备注（商家·地区·到期日·登录后命令）
 - **认证**：密码、私钥（Ed25519 / RSA / ECDSA，App 内生成或导入）、keyboard-interactive；
   主机指纹首次确认（TOFU）+ 变更强警告；多级 ProxyJump；SOCKS5 / HTTP 代理
@@ -30,11 +32,12 @@
 - 「最近使用」未记录（touchLastUsed 未调用）
 - 「登录后自动执行命令」尚未发送
 - 片段「登录自动执行」未实现
-- 主机详情页 / 设计系统 / 工具页 / 密钥库 / 已知主机管理 / 代理管理 / 到期提醒 / 状态卡 等在阶段二/三
+- 阶段二余下：主机列表重做 / 主机详情页 / 连接编辑分段+测试连接 / 终端页打磨 / 键盘栏两行 UI / 字体缩放与双栏
+- 阶段三：密钥库 / 已知主机管理 / 代理管理 / 到期提醒 / 状态卡 等
 
 ## 截图
 `docs/screenshots/`（Robolectric 渲染的真实 Compose 页面，**非真机**）：
-`sftp-list-dark.png`、`sftp-selection-dark.png`
+`sftp-list-dark.png`、`sftp-list-light.png`、`sftp-selection-dark.png`、`tools-dark.png`、`tools-light.png`
 
 ## 技术栈
 Kotlin 2.4 · Compose Material3 · Hilt · Room · Coroutines ·
@@ -44,7 +47,8 @@ SSH 引擎 `com.github.mwiede:jsch` · 终端模拟器 `termlib`（本地 fork�
 
 ## 构建
 ```bash
-./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug        # 产物 app/build/outputs/apk/debug/ 下（按 ABI 拆分 + universal）
+./gradlew assembleRelease      # 4 个 ABI 包 + app-universal-release.apk
 ./gradlew testDebugUnitTest    # 单元测试（含进程内 MINA SSHD 端到端 + Robolectric 截图）
 ```
 要求：JDK 21、Android SDK（compileSdk 37）。
@@ -52,6 +56,7 @@ release 签名通过环境变量注入（`YUY_KEYSTORE` / `YUY_KS_PASS` / `YUY_K
 
 ## 文档
 - 阶段一（SFTP）：`docs/PHASE1-sftp.md`
+- 阶段二（设计系统+四页导航）：`docs/PHASE2a-design-system.md`
 - v1.0.0 审计 / 差距清单：`docs/AUDIT-v1.0.0.md`
 - 架构 / 许可证 / 真机验收清单：`docs/FINAL-report.md`
 - 许可证审计：`docs/licenses.md`

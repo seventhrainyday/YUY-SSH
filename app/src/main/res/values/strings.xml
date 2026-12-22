@@ -1,9 +1,7 @@
 <resources>
     <string name="app_name">YUY-SSH</string>
-    <string name="nav_connections">连接</string>
+    <string name="nav_hosts">主机</string>
+    <string name="nav_sessions">会话</string>
+    <string name="nav_tools">工具</string>
     <string name="nav_settings">设置</string>
-    <string name="connections_placeholder_title">连接列表</string>
-    <string name="connections_placeholder_body">M0 脚手架：应用可启动。连接管理将在 M1 实现。</string>
-    <string name="settings_placeholder_title">设置</string>
-    <string name="settings_placeholder_body">设置项将在后续里程碑实现。</string>
 </resources>

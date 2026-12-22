@@ -2,6 +2,7 @@ package com.yuy.ssh.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -33,16 +33,21 @@ import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.ui.lock.canUseBiometric
+import com.yuy.ssh.ui.theme.TerminalThemes
+import com.yuy.ssh.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
-    modifier: Modifier = Modifier,
-    onOpenSnippets: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
+    val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
+    val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
     val lockEnabled by viewModel.lockEnabled.collectAsStateWithLifecycle()
     val biometricEnabled by viewModel.biometricEnabled.collectAsStateWithLifecycle()
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
@@ -51,8 +56,13 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     val activity = ctx as? FragmentActivity
     val biometricAvailable = remember { activity?.let { canUseBiometric(it) } ?: false }
+    val versionName = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+    }
     val scope = rememberCoroutineScope()
 
+    var themeDialog by remember { mutableStateOf(false) }
+    var termThemeDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
     var pendingEnable by remember { mutableStateOf(false) }
     var exportDialog by remember { mutableStateOf(false) }
@@ -85,62 +95,91 @@ fun SettingsScreen(
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(bottom = 24.dp),
     ) {
-        Text("设置", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "设置",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+        )
 
-        OutlinedButton(onClick = onOpenSnippets, modifier = Modifier.fillMaxWidth()) { Text("命令片段") }
+        SectionHeader("外观")
+        SettingsRow("主题模式", themeLabel(themeMode)) { themeDialog = true }
 
-        SectionTitle("应用锁")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("启用应用锁", modifier = Modifier.weight(1f))
-            Switch(
-                checked = lockEnabled,
-                onCheckedChange = { want ->
-                    if (want) {
-                        if (hasPin) viewModel.setLockEnabled(true) else {
-                            pendingEnable = true
-                            pinDialog = true
-                        }
-                    } else {
-                        viewModel.setLockEnabled(false)
-                    }
-                },
-            )
+        SectionHeader("终端")
+        SettingsRow("终端配色", TerminalThemes.byId(terminalThemeId).label) { termThemeDialog = true }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("字号", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            TextButton(onClick = { viewModel.changeFontSize(-1f) }) { Text("−") }
+            Text("${terminalFontSp.toInt()} sp", style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { viewModel.changeFontSize(1f) }) { Text("+") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("指纹解锁", modifier = Modifier.weight(1f))
-            Switch(
-                checked = biometricEnabled,
-                enabled = biometricAvailable,
-                onCheckedChange = { viewModel.setBiometricEnabled(it) },
-            )
+        SettingsSwitch("保持屏幕常亮", keepScreenOn) { viewModel.setKeepScreenOn(it) }
+        SettingsSwitch("键盘栏两行", keyboardTwoRows) { viewModel.setKeyboardTwoRows(it) }
+
+        SectionHeader("安全")
+        SettingsSwitch("启用应用锁", lockEnabled) { want ->
+            if (want) {
+                if (hasPin) viewModel.setLockEnabled(true) else {
+                    pendingEnable = true
+                    pinDialog = true
+                }
+            } else {
+                viewModel.setLockEnabled(false)
+            }
         }
+        SettingsSwitch("指纹解锁", biometricEnabled, enabled = biometricAvailable) { viewModel.setBiometricEnabled(it) }
         if (!biometricAvailable) {
             Text(
                 "此设备不支持或未录入指纹",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
-        TextButton(onClick = { pendingEnable = false; pinDialog = true }) {
-            Text(if (hasPin) "修改 PIN" else "设置 PIN")
-        }
+        SettingsRow(if (hasPin) "修改 PIN" else "设置 PIN", "") { pendingEnable = false; pinDialog = true }
 
-        SectionTitle("备份")
-        OutlinedButton(onClick = { exportDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("导出配置（加密）") }
-        OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("导入配置（加密）") }
-        OutlinedButton(onClick = { sshDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("导入 ssh_config") }
+        SectionHeader("数据")
+        SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }
+        SettingsRow("导入配置（加密）", "从文件导入") { importLauncher.launch(arrayOf("*/*")) }
+        SettingsRow("导入 ssh_config", "") { sshDialog = true }
 
+        SectionHeader("关于")
+        SettingsRow("版本", versionName) {}
         message?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
         }
     }
 
+    if (themeDialog) {
+        OptionDialog(
+            title = "主题模式",
+            options = ThemeMode.entries.map { themeLabel(it) to it },
+            selected = themeMode,
+            onDismiss = { themeDialog = false },
+            onPick = { viewModel.setThemeMode(it); themeDialog = false },
+        )
+    }
+    if (termThemeDialog) {
+        OptionDialog(
+            title = "终端配色",
+            options = TerminalThemes.all.map { it.label to it.id },
+            selected = terminalThemeId,
+            onDismiss = { termThemeDialog = false },
+            onPick = { viewModel.setTerminalTheme(it); termThemeDialog = false },
+        )
+    }
     if (pinDialog) {
         PinSetDialog(
             onDismiss = { pinDialog = false; pendingEnable = false },
@@ -182,13 +221,81 @@ fun SettingsScreen(
     }
 }
 
+private fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "跟随系统"
+    ThemeMode.LIGHT -> "浅色"
+    ThemeMode.DARK -> "深色"
+}
+
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionHeader(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun SettingsRow(title: String, value: String = "", onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        if (value.isNotEmpty()) {
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitch(title: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun <T> OptionDialog(
+    title: String,
+    options: List<Pair<String, T>>,
+    selected: T,
+    onDismiss: () -> Unit,
+    onPick: (T) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                options.forEach { (label, value) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(value) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = (if (value == selected) "● " else "○ ") + label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (value == selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
 }
 
@@ -251,37 +358,6 @@ private fun PassphraseDialog(title: String, onDismiss: () -> Unit, onConfirm: (S
         },
         confirmButton = {
             TextButton(onClick = { if (pw.isNotEmpty()) onConfirm(pw) }) { Text("确定") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
-private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
-    var pw by remember { mutableStateOf("") }
-    var payload by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("导入配置（加密）") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = pw,
-                    onValueChange = { pw = it },
-                    label = { Text("口令") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = payload,
-                    onValueChange = { payload = it },
-                    label = { Text("粘贴加密备份内容") },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 180.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { if (pw.isNotEmpty() && payload.isNotBlank()) onConfirm(pw, payload) }) { Text("导入") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
