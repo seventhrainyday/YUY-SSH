@@ -267,12 +267,16 @@ fun TerminalScreen(
                 initialFontSize = terminalFontSp.sp,
                 minFontSize = (terminalFontSp - 4f).coerceAtLeast(6f).sp,
                 maxFontSize = (terminalFontSp + 18f).sp,
+                selectionBackgroundColor = termTheme.selection,
+                selectionForegroundColor = termTheme.foreground,
+                cursorColor = termTheme.cursor,
                 keyboardEnabled = true,
                 onSearchBridgeAvailable = { searchBridge = it },
                 onComposeControllerAvailable = { composeController = it },
             )
-            LaunchedEffect(emulator, terminalThemeId) {
-                runCatching { emulator.setAnsiPalette(TerminalThemes.ansiArgb(termTheme)) }
+            LaunchedEffect(terminalThemeId) {
+                // apply the full scheme (ANSI + default fg/bg) to EVERY live session
+                viewModel.applyTerminalTheme(terminalThemeId)
             }
 
             val id = activeId

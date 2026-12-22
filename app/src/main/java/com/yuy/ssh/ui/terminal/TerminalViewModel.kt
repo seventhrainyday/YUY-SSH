@@ -60,6 +60,7 @@ class TerminalViewModel @Inject constructor(
     fun cancelReconnect(id: String) = sessions.cancelReconnect(id)
 
     fun setTerminalTheme(id: String) = appSettings.setTerminalThemeId(id)
+    fun applyTerminalTheme(id: String) = sessions.applyTerminalTheme(id)
     fun nudgeFont(delta: Float) =
         appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
     fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)

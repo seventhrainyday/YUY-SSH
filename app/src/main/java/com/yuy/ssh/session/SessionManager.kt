@@ -14,6 +14,7 @@ import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.data.repo.ConnectionRepository
 import com.yuy.ssh.data.repo.PortForwardRepository
 import com.yuy.ssh.data.repo.SnippetRepository
+import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.service.SessionService
 import com.yuy.ssh.ssh.HostKeyVerifier
 import com.yuy.ssh.ssh.JschEngine
@@ -57,6 +58,7 @@ class SessionManager @Inject constructor(
     private val repo: ConnectionRepository,
     private val portForwardRepository: PortForwardRepository,
     private val snippetRepository: SnippetRepository,
+    private val appSettings: AppSettings,
     private val knownHostDao: KnownHostDao,
     private val secretsStore: SecretsStore,
     @ApplicationContext private val context: Context,
@@ -162,11 +164,12 @@ class SessionManager @Inject constructor(
         val seq = synchronized(lock) { live.values.count { it.connectionId == connectionId } + 1 }
         val id = "c$connectionId#$seq#${sessionSeq++}"
         val ref = AtomicReference<LiveSession?>()
+        val theme = com.yuy.ssh.ui.theme.TerminalThemes.byId(appSettings.terminalThemeId.value)
         val emulator = TerminalEmulatorFactory.create(
             initialRows = 24,
             initialCols = 80,
-            defaultForeground = Color(0xFFE6EDF3),
-            defaultBackground = Color(0xFF0B0F14),
+            defaultForeground = theme.foreground,
+            defaultBackground = theme.background,
             onKeyboardInput = { data -> ref.get()?.let { handleKeyboard(it, data) } },
             onResize = { dims -> ref.get()?.let { scheduleResize(it, dims.columns, dims.rows) } },
         )
@@ -238,6 +241,13 @@ class SessionManager @Inject constructor(
 
     fun answerHostKey(accept: Boolean) {
         pendingDecision?.complete(accept)
+    }
+
+    /** Apply a terminal theme to EVERY live session (not just the active tab). */
+    fun applyTerminalTheme(themeId: String) {
+        val theme = com.yuy.ssh.ui.theme.TerminalThemes.byId(themeId)
+        val list = synchronized(lock) { live.values.toList() }
+        for (s in list) runCatching { com.yuy.ssh.ui.theme.TerminalThemes.applyTo(s.emulator, theme) }
     }
 
     /** Skip the reconnect wait and retry immediately; also re-dials a live session. */

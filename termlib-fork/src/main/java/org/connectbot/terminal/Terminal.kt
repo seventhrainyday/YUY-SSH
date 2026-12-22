@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
@@ -327,6 +328,7 @@ fun Terminal(
     foregroundColor: Color = Color.White,
     selectionBackgroundColor: Color = Color.Unspecified,
     selectionForegroundColor: Color = Color.Unspecified,
+    cursorColor: Color = Color.Unspecified,
     keyboardEnabled: Boolean = false,
     showSoftKeyboard: Boolean = true,
     focusRequester: FocusRequester = remember { FocusRequester() },
@@ -375,6 +377,7 @@ fun Terminal(
         rightAltMode = rightAltMode,
         selectionBackgroundColor = selectionBackgroundColor,
         selectionForegroundColor = selectionForegroundColor,
+        cursorColor = cursorColor,
         delKeyMode = delKeyMode,
         resizeSuspended = resizeSuspended,
         onPageGesture = onPageGesture,
@@ -416,6 +419,7 @@ internal fun TerminalWithAccessibility(
     rightAltMode: RightAltMode = RightAltMode.CharacterModifier,
     selectionBackgroundColor: Color = Color.Unspecified,
     selectionForegroundColor: Color = Color.Unspecified,
+    cursorColor: Color = Color.Unspecified,
     delKeyMode: DelKeyMode = DelKeyMode.Delete,
     resizeSuspended: Boolean = false,
     onPageGesture: ((Int) -> Unit)? = null,
@@ -1648,17 +1652,16 @@ internal fun TerminalWithAccessibility(
                         val cursorCol = cursorLine?.let { cursorLeadColumn(it, snapshot.cursorCol) } ?: 0
                         val visualCol = if (cursorVisible) textPaint.visualColumn(screenState, snapshot.cursorRow, cursorCol, baseCharWidth) else 0
                         if (cursorLine != null) {
-                            terminalInversion.cursor(
-                                cursorBounds(
-                                    snapshot.cursorRow,
-                                    visualCol,
-                                    cursorLine.cells.width(cursorCol).coerceAtLeast(1),
-                                    baseCharWidth,
-                                    baseCharHeight,
-                                    snapshot.cursorShape,
-                                    textPaint.resolvedRtl(screenState, snapshot.cursorRow, cursorCol, baseCharWidth),
-                                ),
+                            val cb = cursorBounds(
+                                snapshot.cursorRow,
+                                visualCol,
+                                cursorLine.cells.width(cursorCol).coerceAtLeast(1),
+                                baseCharWidth,
+                                baseCharHeight,
+                                snapshot.cursorShape,
+                                textPaint.resolvedRtl(screenState, snapshot.cursorRow, cursorCol, baseCharWidth),
                             )
+                            if (cursorColor == Color.Unspecified) terminalInversion.cursor(cb) else terminalInversion.cursorPath(cb)
                         }
                         terminalInversion.draw(drawContext.canvas.nativeCanvas) {
                             drawContent()
@@ -1708,6 +1711,18 @@ internal fun TerminalWithAccessibility(
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val snapshot = screenState.snapshot
+
+                    // Coloured cursor (themed): drawn on top instead of the pixel-inverting cursor.
+                    if (cursorColor != Color.Unspecified) {
+                        val cursorShown = snapshot.cursorVisible && screenState.scrollbackPosition == 0 &&
+                            cursorBlinkVisible && snapshot.cursorRow in 0 until snapshot.rows &&
+                            snapshot.cursorCol in 0 until snapshot.cols
+                        if (cursorShown) {
+                            drawIntoCanvas { c ->
+                                terminalInversion.drawCursorPath(c.nativeCanvas, cursorColor.toArgb())
+                            }
+                        }
+                    }
 
                     // Draw compose mode overlay
                     if (composeMode.isActive && screenState.scrollbackPosition == 0) {

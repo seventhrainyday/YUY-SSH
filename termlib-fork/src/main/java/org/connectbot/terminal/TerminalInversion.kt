@@ -57,11 +57,26 @@ internal class TerminalInversion {
         flush()
     }
 
+    private val cursorPath = Path()
+    private val cursorPaint = Paint().apply { isAntiAlias = true }
+
     fun cursor(rect: RectF) {
         cursor.rewind()
         cursor.addRect(rect, Path.Direction.CW)
         // Inverting a selected pixel twice restores its original color.
         check(mask.op(cursor, Path.Op.XOR))
+    }
+
+    /** Explicit cursor colour path (used when the theme specifies a cursor colour). */
+    fun cursorPath(rect: RectF) {
+        cursorPath.rewind()
+        cursorPath.addRect(rect, Path.Direction.CW)
+    }
+
+    fun drawCursorPath(canvas: Canvas, argb: Int) {
+        if (cursorPath.isEmpty) return
+        cursorPaint.color = argb
+        canvas.drawPath(cursorPath, cursorPaint)
     }
 
     @Suppress("DEPRECATION") // Region.Op.DIFFERENCE also supports API 24–25.
