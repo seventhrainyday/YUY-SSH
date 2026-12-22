@@ -26,6 +26,7 @@ import com.pocketssh.R
 import com.pocketssh.ui.connections.ConnectionEditScreen
 import com.pocketssh.ui.connections.ConnectionsScreen
 import com.pocketssh.ui.screens.SettingsScreen
+import com.pocketssh.ui.snippets.SnippetsScreen
 import com.pocketssh.ui.terminal.TerminalScreen
 
 private enum class Dest(val route: String, val labelRes: Int, val icon: ImageVector) {
@@ -100,7 +101,12 @@ fun PocketSshApp() {
             ) {
                 TerminalScreen(onBack = { navController.popBackStack() })
             }
-            composable(Dest.Settings.route) { SettingsScreen() }
+            composable(Dest.Settings.route) {
+                SettingsScreen(onOpenSnippets = { navController.navigate("snippets") })
+            }
+            composable("snippets") {
+                SnippetsScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }

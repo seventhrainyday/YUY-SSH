@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -29,6 +30,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,9 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketssh.data.entity.SnippetEntity
 import com.pocketssh.session.SessionManager
 import org.connectbot.terminal.Terminal
-
 @Composable
 fun TerminalScreen(
     onBack: () -> Unit,
@@ -48,7 +52,9 @@ fun TerminalScreen(
     val sessions by viewModel.sessionList.collectAsStateWithLifecycle()
     val activeId by viewModel.activeId.collectAsStateWithLifecycle()
     val prompt by viewModel.hostKeyPrompt.collectAsStateWithLifecycle()
+    val snippets by viewModel.snippets.collectAsStateWithLifecycle()
     val active = sessions.firstOrNull { it.id == activeId }
+    var showSnippets by remember { mutableStateOf(false) }
 
     LaunchedEffect(sessions.isEmpty()) {
         if (sessions.isEmpty()) onBack()
@@ -120,6 +126,7 @@ fun TerminalScreen(
                 onToggleCtrl = { if (id != null) viewModel.toggleCtrl(id) },
                 onToggleAlt = { if (id != null) viewModel.toggleAlt(id) },
                 onSpecial = { seq -> if (id != null) viewModel.sendSpecial(id, seq) },
+                onOpenSnippets = { showSnippets = true },
             )
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -133,6 +140,17 @@ fun TerminalScreen(
             prompt = p,
             onAccept = { viewModel.answerHostKey(true) },
             onReject = { viewModel.answerHostKey(false) },
+        )
+    }
+
+    if (showSnippets) {
+        SnippetPickerDialog(
+            snippets = snippets,
+            onDismiss = { showSnippets = false },
+            onPick = { command ->
+                viewModel.sendSnippet(command)
+                showSnippets = false
+            },
         )
     }
 }
@@ -204,6 +222,55 @@ private fun SessionTabs(
     }
 }
 
+@Composable
+private fun SnippetPickerDialog(
+    snippets: List<SnippetEntity>,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("命令片段") },
+        text = {
+            if (snippets.isEmpty()) {
+                Text(
+                    "还没有片段。到「设置 → 命令片段」里新建。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    snippets.groupBy { it.category.ifBlank { "未分类" } }.forEach { (cat, list) ->
+                        Text(
+                            cat,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        list.forEach { s ->
+                            TextButton(
+                                onClick = { onPick(s.command) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(s.title, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        s.command,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
 private val SPECIAL_KEYS: List<Pair<String, String>> = listOf(
     "Esc" to "\u001b", "Tab" to "\t",
     "↑" to "\u001b[A", "↓" to "\u001b[B", "←" to "\u001b[D", "→" to "\u001b[C",
@@ -218,6 +285,7 @@ private fun KeyboardBar(
     onToggleCtrl: () -> Unit,
     onToggleAlt: () -> Unit,
     onSpecial: (String) -> Unit,
+    onOpenSnippets: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -227,6 +295,7 @@ private fun KeyboardBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        KeyButton("片段", active = false, onClick = onOpenSnippets)
         KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
         KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
         SPECIAL_KEYS.forEach { (label, seq) ->

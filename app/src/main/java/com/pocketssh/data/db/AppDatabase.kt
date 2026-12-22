@@ -8,6 +8,7 @@ import com.pocketssh.data.dao.GroupDao
 import com.pocketssh.data.dao.KnownHostDao
 import com.pocketssh.data.dao.ProxyDao
 import com.pocketssh.data.dao.SecretDao
+import com.pocketssh.data.dao.SnippetDao
 import com.pocketssh.data.dao.TagDao
 import com.pocketssh.data.entity.ConnectionEntity
 import com.pocketssh.data.entity.ConnectionJumpCrossRef
@@ -16,6 +17,7 @@ import com.pocketssh.data.entity.GroupEntity
 import com.pocketssh.data.entity.KnownHostEntity
 import com.pocketssh.data.entity.ProxyEntity
 import com.pocketssh.data.entity.SecretEntity
+import com.pocketssh.data.entity.SnippetEntity
 import com.pocketssh.data.entity.TagEntity
 
 @Database(
@@ -28,8 +30,9 @@ import com.pocketssh.data.entity.TagEntity
         ProxyEntity::class,
         SecretEntity::class,
         KnownHostEntity::class,
+        SnippetEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -40,6 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun proxyDao(): ProxyDao
     abstract fun secretDao(): SecretDao
     abstract fun knownHostDao(): KnownHostDao
+    abstract fun snippetDao(): SnippetDao
 
     companion object {
         const val NAME = "pocketssh.db"

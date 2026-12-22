@@ -10,6 +10,7 @@ import com.pocketssh.data.dao.GroupDao
 import com.pocketssh.data.dao.KnownHostDao
 import com.pocketssh.data.dao.ProxyDao
 import com.pocketssh.data.dao.SecretDao
+import com.pocketssh.data.dao.SnippetDao
 import com.pocketssh.data.dao.TagDao
 import com.pocketssh.data.db.AppDatabase
 import dagger.Module
@@ -36,6 +37,7 @@ object AppModule {
     @Provides fun provideProxyDao(db: AppDatabase): ProxyDao = db.proxyDao()
     @Provides fun provideSecretDao(db: AppDatabase): SecretDao = db.secretDao()
     @Provides fun provideKnownHostDao(db: AppDatabase): KnownHostDao = db.knownHostDao()
+    @Provides fun provideSnippetDao(db: AppDatabase): SnippetDao = db.snippetDao()
 
     @Provides
     @Singleton
