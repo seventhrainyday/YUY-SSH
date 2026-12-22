@@ -1,7 +1,7 @@
-# PocketSSH — 架构 / 许可证 总报告 + 真机验收清单
+# YUY-SSH — 架构 / 许可证 总报告 + 真机验收清单
 
-版本：0.2.0（versionCode 2） · 包名 `com.pocketssh` · minSdk 26 / targetSdk 37 / compileSdk 37
-最后提交：`7491852`（M10） · 单测 40 · APK 36 MB `sha256 63acb289…a111c73`
+版本：1.0.0（versionCode 3） · 包名 `com.yuy.ssh` · minSdk 26 / targetSdk 37 / compileSdk 37
+APK（release）：29 MB `sha256 5f5abd21…eb15646f` · 单测 40 · 仓库 github.com/seventhrainyday/YUY-SSH
 
 ---
 
@@ -17,8 +17,8 @@
 Gradle 9.9.4 · AGP 9.5.3（内置 Kotlin，移除 `kotlin.android`）· Kotlin 2.4.21 · Compose 插件 2.4.21 ·
 Compose BOM 2026.09.00 · KSP 2.3.16 · Hilt 2.61 · Room 2.8.5 · JDK 21（jvmTarget 17）。
 
-### 分层与关键类（`app/src/main/java/com/pocketssh/`）
-- 入口：`PocketSshApp`(Application, Hilt, ProcessLifecycle 观察→切后台上锁)、`MainActivity`(FragmentActivity，门禁锁定/主界面)
+### 分层与关键类（`app/src/main/java/com/yuy-ssh/`）
+- 入口：`YuySshApp`(Application, Hilt, ProcessLifecycle 观察→切后台上锁)、`MainActivity`(FragmentActivity，门禁锁定/主界面)
 - `lock/`：`PinHasher`(加盐 SHA-256)、`AppLockManager`(锁状态 + 偏好)
 - `data/entity|dao|model|repo`：Room v4 —— `ConnectionEntity`、`GroupEntity`、`TagEntity`、`ProxyEntity`、`SecretEntity`(密文+IV)、`KnownHostEntity`、`SnippetEntity`、`PortForwardEntity`；`ConnectionRepository` / `SnippetRepository` / `PortForwardRepository` / `KnownHostDao`
 - `data/crypto/`：`Cipher`、`KeystoreCipher`(AndroidKeystore AES-256-GCM 不可导出密钥 + 随机 IV)、`SecretsStore`（库里只存 Base64 密文+IV）
@@ -143,7 +143,7 @@ Compose BOM 2026.09.00 · KSP 2.3.16 · Hilt 2.61 · Room 2.8.5 · JDK 21（jvmT
 
 ```bash
 source ~/tools/env.sh            # JAVA_HOME=jdk21, ANDROID_HOME=sdk, PATH...
-cd pocketssh
+cd yuy-ssh
 ./gradlew assembleDebug          # → app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # 40 tests, 0 failures
 ```

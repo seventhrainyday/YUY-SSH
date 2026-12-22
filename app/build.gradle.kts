@@ -6,16 +6,28 @@ plugins {
 }
 
 android {
-    namespace = "com.pocketssh"
+    namespace = "com.yuy.ssh"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.pocketssh"
+        applicationId = "com.yuy.ssh"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "1.0.0"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    val yuyKeystore = System.getenv("YUY_KEYSTORE")
+    signingConfigs {
+        if (!yuyKeystore.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(yuyKeystore)
+                storePassword = System.getenv("YUY_KS_PASS")
+                keyAlias = System.getenv("YUY_KEY_ALIAS") ?: "yuy-ssh"
+                keyPassword = System.getenv("YUY_KEY_PASS")
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +37,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (!yuyKeystore.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

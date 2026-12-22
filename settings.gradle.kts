@@ -13,6 +13,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PocketSSH"
+rootProject.name = "YUY-SSH"
 include(":app")
 include(":termlib-fork")

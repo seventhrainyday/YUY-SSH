@@ -8,7 +8,7 @@ termlib 0.3.15 要求 compileSdk 37 / Kotlin 2.4.21 / Compose BOM 2026.09 / AGP 
 - KSP 2.3.16, Hilt 2.61, Compose BOM 2026.09.00, room 2.8.5, navigation 2.10.2, activity-compose 1.13.1
 - compileSdk / targetSdk 37, minSdk 26, SDK platform android-37.0/37.1 + build-tools 37.0.0
 
-## 1. SSH 引擎（`com.pocketssh.ssh`，纯 JVM，无 Android 依赖）
+## 1. SSH 引擎（`com.yuy.ssh.ssh`，纯 JVM，无 Android 依赖）
 - `JschEngine`（mwiede/jsch 2.28.9，BSD）：打开 PTY shell，`xterm-256color`，**服务器输出→onOutput**，输入 `write()`，`resize()`，keepalive（serverAlive 30s×3）
 - 主机密钥：自定义 `HostKeyRepository` → 计算 SHA-256 指纹（`SHA256:base64`，无 padding），回调 `HostKeyVerifier`（同步，可阻塞等 UI），拒绝则抛 `HostKeyRejectedException` 中断连接
 - `SshAuth`：Password（M2a）；PrivateKey 结构已留（M3 接线）

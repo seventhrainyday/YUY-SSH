@@ -6,7 +6,7 @@
 
 ## 为什么 fork
 
-PocketSSH 需要「终端内搜索 + 滚动到匹配行」。上游 0.3.15（以及 0.4.0）的
+YUY-SSH 需要「终端内搜索 + 滚动到匹配行」。上游 0.3.15（以及 0.4.0）的
 `TerminalScreenState` / `ScrollController` / `TerminalAccessibilityController`
 均未公开可用的「读全量文本 + 设定滚动位置」的 API（`TerminalScreenState`、
 `ScrollController` 为 `internal`）。经评估后采用最小 fork。

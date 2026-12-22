@@ -1,4 +1,4 @@
-# Third-party licenses — PocketSSH
+# Third-party licenses — YUY-SSH
 
 Audited against the resolved `releaseRuntimeClasspath` and each library's LICENSE file.
 

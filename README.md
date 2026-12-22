@@ -1,4 +1,4 @@
-# PocketSSH
+# YUY-SSH
 
 一款 Android 原生 SSH 客户端（Kotlin + Jetpack Compose + Material 3，深色优先）。
 面向需要管理多台 VPS（NAT 非标端口 / IPv6-only / DDNS / 跳板机 / 代理）的用户：

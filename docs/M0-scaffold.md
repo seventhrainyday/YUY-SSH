@@ -13,9 +13,9 @@
 - minSdk 26 / targetSdk 35 / JDK 17
 
 ## 已包含
-- `PocketSshApp` (@HiltAndroidApp) + `MainActivity` (@AndroidEntryPoint, edge-to-edge)
+- `YuySshApp` (@HiltAndroidApp) + `MainActivity` (@AndroidEntryPoint, edge-to-edge)
 - `ui/theme`：深色 M3 配色（Ink/Surface/Accent），Typography
-- `ui/PocketSshApp.kt`：Scaffold + NavigationBar 底部导航（连接 / 设置）
+- `ui/YuySshApp.kt`：Scaffold + NavigationBar 底部导航（连接 / 设置）
 - 两个占位页 `ConnectionsScreen` / `SettingsScreen`
 - 自适应图标（矢量，原创，`>_` 终端符号）+ 深色窗口背景主题
 - 冒烟单测 `ScaffoldSanityTest`
@@ -24,7 +24,7 @@
 ## 构建与验证
 ```bash
 source ~/tools/env.sh   # JAVA_HOME / ANDROID_HOME / PATH
-cd pocketssh
+cd yuy-ssh
 ./gradlew assembleDebug          # -> app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # 冒烟单测通过
 ```
@@ -32,7 +32,7 @@ cd pocketssh
 ## 验收（本次实测）
 - `assembleDebug` → BUILD SUCCESSFUL
 - APK：app/build/outputs/apk/debug/app-debug.apk（17 MB）
-- `aapt2 dump badging`：package=com.pocketssh, versionName=0.1.0, minSdk=26, targetSdk=35, label=PocketSSH
+- `aapt2 dump badging`：package=com.yuy.ssh, versionName=0.1.0, minSdk=26, targetSdk=35, label=YUY-SSH
 - `testDebugUnitTest` → BUILD SUCCESSFUL
 - 依赖审计：releaseRuntimeClasspath 共 83 个坐标，全部 Apache-2.0，无 copyleft
 

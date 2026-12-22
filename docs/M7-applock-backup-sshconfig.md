@@ -5,7 +5,7 @@
 - `AppLockManager`（@Singleton）：SharedPreferences 存 enabled/biometric/PIN 盐+哈希（不存明文 PIN）；`locked: StateFlow`
 - `LockScreen`：PIN 输入 + 「指纹解锁」（`androidx.biometric` BiometricPrompt，`BiometricManager` 可用性检测）
 - `MainActivity` 改为 `FragmentActivity`（BiometricPrompt 要求）；`@AndroidEntryPoint` 注入 AppLockManager；
-  `locked` 为真时显示 LockScreen，否则 PocketSshApp
+  `locked` 为真时显示 LockScreen，否则 YuySshApp
 - `Application` 注册 `ProcessLifecycleOwner`：`onStop` → 自动 `lock()`（切后台再回来需重新解锁）
 - 设置页「应用锁」：启用开关（无 PIN 时先引导设置 PIN）、设置/修改 PIN 弹窗（4–12 位，二次确认）、指纹解锁开关（设备不支持时禁用）
 
@@ -13,7 +13,7 @@
 - `PassphraseCrypto`：**PBKDF2-HMAC-SHA256(120k) → AES-256-GCM**；输出 Base64(salt|ivLen|iv|密文)（纯 JVM，可测）
 - `BackupCodec`：org.json 编解码 `BackupData`（connections 含 group/tags/secret/jumps(按连接名)/favorite、snippets、knownHosts）
 - `BackupManager`：`exportEncrypted(passphrase)` 汇总→JSON→加密；`importEncrypted` 解密→解析→两遍导入（先建连接、再按名称解析跳板链）
-- 设置页「导出配置（加密）」写 `filesDir/pocketssh-backup.enc` 并显示路径；「导入配置（加密）」弹窗粘贴密文+口令
+- 设置页「导出配置（加密）」写 `filesDir/yuy-ssh-backup.enc` 并显示路径；「导入配置（加密）」弹窗粘贴密文+口令
 - 注：v1 导出覆盖 连接(+分组/标签/凭据/跳板)/片段/已知主机；**代理与端口转发规则暂不导出**（后续可加）
 
 ## 3. ssh_config 导入

@@ -1,0 +1,142 @@
+package com.yuy.ssh.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.yuy.ssh.R
+import com.yuy.ssh.ui.connections.ConnectionEditScreen
+import com.yuy.ssh.ui.connections.ConnectionsScreen
+import com.yuy.ssh.ui.forwards.PortForwardsScreen
+import com.yuy.ssh.ui.screens.SettingsScreen
+import com.yuy.ssh.ui.sftp.SftpScreen
+import com.yuy.ssh.ui.snippets.SnippetsScreen
+import com.yuy.ssh.ui.terminal.TerminalScreen
+
+private enum class Dest(val route: String, val labelRes: Int, val icon: ImageVector) {
+    Connections("connections", R.string.nav_connections, Icons.Outlined.Terminal),
+    Settings("settings", R.string.nav_settings, Icons.Outlined.Settings),
+}
+
+private const val EDIT_ROUTE = "edit?connectionId={connectionId}"
+private const val TERMINAL_ROUTE = "terminal?connectionId={connectionId}"
+
+@Composable
+fun YuySshApp() {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+    val showBottomBar = Dest.entries.any { it.route == currentDestination?.route }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    Dest.entries.forEach { dest ->
+                        val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(dest.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(dest.icon, contentDescription = null) },
+                            label = { Text(stringResource(dest.labelRes)) },
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = Dest.Connections.route,
+            modifier = Modifier.padding(innerPadding),
+        ) {
+            composable(Dest.Connections.route) {
+                ConnectionsScreen(
+                    onAdd = { navController.navigate("edit") },
+                    onEdit = { id -> navController.navigate("edit?connectionId=$id") },
+                    onOpen = { id -> navController.navigate("terminal?connectionId=$id") },
+                )
+            }
+            composable(
+                route = EDIT_ROUTE,
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                ConnectionEditScreen(
+                    onDone = { navController.popBackStack() },
+                    onOpenForwards = { id -> navController.navigate("forwards?connectionId=$id") },
+                )
+            }
+            composable(
+                route = TERMINAL_ROUTE,
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                TerminalScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
+                )
+            }
+            composable(Dest.Settings.route) {
+                SettingsScreen(onOpenSnippets = { navController.navigate("snippets") })
+            }
+            composable("snippets") {
+                SnippetsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = "forwards?connectionId={connectionId}",
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                PortForwardsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = "sftp?connectionId={connectionId}",
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                SftpScreen(onBack = { navController.popBackStack() })
+            }
+        }
+    }
+}

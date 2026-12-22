@@ -1,6 +1,6 @@
 // Local fork of org.connectbot:termlib 0.3.15 (Apache-2.0) — see README for the diff.
 // Only change: TerminalScreenState is public and Terminal() exposes onScreenStateAvailable,
-// so PocketSSH can read the snapshot text and scroll to a search match.
+// so YUY-SSH can read the snapshot text and scroll to a search match.
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.plugin.compose")

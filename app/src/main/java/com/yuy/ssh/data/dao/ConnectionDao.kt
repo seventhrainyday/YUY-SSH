@@ -1,0 +1,61 @@
+package com.yuy.ssh.data.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import com.yuy.ssh.data.entity.ConnectionEntity
+import com.yuy.ssh.data.entity.ConnectionJumpCrossRef
+import com.yuy.ssh.data.entity.ConnectionTagCrossRef
+import com.yuy.ssh.data.model.ConnectionWithTags
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ConnectionDao {
+
+    @Transaction
+    @Query("SELECT * FROM connections ORDER BY isFavorite DESC, COALESCE(lastUsedAt, 0) DESC, name ASC")
+    fun observeAll(): Flow<List<ConnectionWithTags>>
+
+    @Transaction
+    @Query("SELECT * FROM connections WHERE id = :id")
+    suspend fun getById(id: Long): ConnectionWithTags?
+
+    @Insert
+    suspend fun insert(connection: ConnectionEntity): Long
+
+    @Update
+    suspend fun update(connection: ConnectionEntity)
+
+    @Delete
+    suspend fun delete(connection: ConnectionEntity)
+
+    @Query("DELETE FROM connections WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("UPDATE connections SET isFavorite = :fav, updatedAt = :now WHERE id = :id")
+    suspend fun setFavorite(id: Long, fav: Boolean, now: Long)
+
+    @Query("UPDATE connections SET lastUsedAt = :now WHERE id = :id")
+    suspend fun touchLastUsed(id: Long, now: Long)
+
+    // ---- tag links ----
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTagRefs(refs: List<ConnectionTagCrossRef>)
+
+    @Query("DELETE FROM connection_tags WHERE connectionId = :connectionId")
+    suspend fun clearTagRefs(connectionId: Long)
+
+    // ---- jump chain ----
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertJumpRefs(refs: List<ConnectionJumpCrossRef>)
+
+    @Query("DELETE FROM connection_jumps WHERE connectionId = :connectionId")
+    suspend fun clearJumpRefs(connectionId: Long)
+
+    @Query("SELECT jumpConnectionId FROM connection_jumps WHERE connectionId = :connectionId ORDER BY sortOrder ASC")
+    suspend fun getJumpIds(connectionId: Long): List<Long>
+}
