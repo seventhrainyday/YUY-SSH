@@ -49,6 +49,7 @@ import com.pocketssh.ssh.KeyGen
 @Composable
 fun ConnectionEditScreen(
     onDone: () -> Unit,
+    onOpenForwards: (Long) -> Unit = {},
     viewModel: ConnectionEditViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -91,6 +92,13 @@ fun ConnectionEditScreen(
         ) {
             state.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            if (state.isEditing) {
+                OutlinedButton(
+                    onClick = { onOpenForwards(state.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("端口转发规则") }
             }
 
             SectionLabel("基本信息")

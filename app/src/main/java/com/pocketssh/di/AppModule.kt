@@ -8,6 +8,7 @@ import com.pocketssh.data.crypto.SecretsStore
 import com.pocketssh.data.dao.ConnectionDao
 import com.pocketssh.data.dao.GroupDao
 import com.pocketssh.data.dao.KnownHostDao
+import com.pocketssh.data.dao.PortForwardDao
 import com.pocketssh.data.dao.ProxyDao
 import com.pocketssh.data.dao.SecretDao
 import com.pocketssh.data.dao.SnippetDao
@@ -38,6 +39,7 @@ object AppModule {
     @Provides fun provideSecretDao(db: AppDatabase): SecretDao = db.secretDao()
     @Provides fun provideKnownHostDao(db: AppDatabase): KnownHostDao = db.knownHostDao()
     @Provides fun provideSnippetDao(db: AppDatabase): SnippetDao = db.snippetDao()
+    @Provides fun providePortForwardDao(db: AppDatabase): PortForwardDao = db.portForwardDao()
 
     @Provides
     @Singleton

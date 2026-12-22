@@ -1,5 +1,6 @@
 package com.pocketssh.ssh
 
+import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
@@ -88,6 +89,8 @@ class JschEngine {
                 start()
             }
 
+            val dynamicServers = mutableListOf<Socks5Server>()
+
             return object : SshSessionHandle {
                 override val connected: Boolean
                     get() = session.isConnected && channel.isConnected
@@ -107,7 +110,41 @@ class JschEngine {
                     }
                 }
 
+                override fun startLocalForward(
+                    bindHost: String, bindPort: Int, destHost: String, destPort: Int,
+                ): Int = session.setPortForwardingL(bindHost, bindPort, destHost, destPort)
+
+                override fun startRemoteForward(
+                    bindHost: String, bindPort: Int, destHost: String, destPort: Int,
+                ): Int {
+                    session.setPortForwardingR(bindHost, bindPort, destHost, destPort)
+                    return bindPort
+                }
+
+                override fun startDynamicForward(bindHost: String, bindPort: Int): Int {
+                    val server = Socks5Server(bindHost, bindPort) { host, port ->
+                        val ch = session.openChannel("direct-tcpip") as ChannelDirectTCPIP
+                        ch.setHost(host)
+                        ch.setPort(port)
+                        ch.connect(config.connectTimeoutMs)
+                        ch
+                    }
+                    val actual = server.start()
+                    dynamicServers.add(server)
+                    return actual
+                }
+
+                override fun stopLocalForward(bindHost: String, bindPort: Int) {
+                    runCatching { session.delPortForwardingL(bindHost, bindPort) }
+                }
+
+                override fun stopRemoteForward(bindHost: String, bindPort: Int) {
+                    runCatching { session.delPortForwardingR(bindHost, bindPort) }
+                }
+
                 override fun close() {
+                    for (s in dynamicServers) runCatching { s.close() }
+                    dynamicServers.clear()
                     runCatching { channel.disconnect() }
                     reader.interrupt()
                     // Disconnect hops + target in reverse order.

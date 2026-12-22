@@ -8,9 +8,11 @@ import com.pocketssh.data.crypto.SecretsStore
 import com.pocketssh.data.dao.KnownHostDao
 import com.pocketssh.data.entity.AuthType
 import com.pocketssh.data.entity.ConnectionEntity
+import com.pocketssh.data.entity.ForwardType
 import com.pocketssh.data.entity.KnownHostEntity
 import com.pocketssh.data.entity.ProxyType
 import com.pocketssh.data.repo.ConnectionRepository
+import com.pocketssh.data.repo.PortForwardRepository
 import com.pocketssh.service.SessionService
 import com.pocketssh.ssh.HostKeyVerifier
 import com.pocketssh.ssh.JschEngine
@@ -48,6 +50,7 @@ import javax.inject.Singleton
 @Singleton
 class SessionManager @Inject constructor(
     private val repo: ConnectionRepository,
+    private val portForwardRepository: PortForwardRepository,
     private val knownHostDao: KnownHostDao,
     private val secretsStore: SecretsStore,
     @ApplicationContext private val context: Context,
@@ -253,6 +256,7 @@ class SessionManager @Inject constructor(
                 if (connection.postLoginCommand.isNotBlank()) {
                     handle.write((connection.postLoginCommand + "\r").toByteArray())
                 }
+                startAutoForwards(connection.id, handle)
                 signal.await()
                 session.handle = null
             } catch (e: Throwable) {
@@ -271,6 +275,23 @@ class SessionManager @Inject constructor(
             session.status = ConnStatus.Reconnecting
             publish()
             delay(RETRY_DELAY_MS * session.retryCount)
+        }
+    }
+
+    private suspend fun startAutoForwards(connectionId: Long, handle: SshSessionHandle) {
+        runCatching {
+            for (f in portForwardRepository.autoStartFor(connectionId)) {
+                runCatching {
+                    when (f.type) {
+                        ForwardType.LOCAL ->
+                            handle.startLocalForward(f.bindHost, f.bindPort, f.destHost, f.destPort)
+                        ForwardType.REMOTE ->
+                            handle.startRemoteForward(f.bindHost, f.bindPort, f.destHost, f.destPort)
+                        ForwardType.DYNAMIC ->
+                            handle.startDynamicForward(f.bindHost, f.bindPort)
+                    }
+                }
+            }
         }
     }
 

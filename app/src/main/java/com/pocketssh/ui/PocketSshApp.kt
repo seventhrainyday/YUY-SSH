@@ -25,6 +25,7 @@ import androidx.navigation.navArgument
 import com.pocketssh.R
 import com.pocketssh.ui.connections.ConnectionEditScreen
 import com.pocketssh.ui.connections.ConnectionsScreen
+import com.pocketssh.ui.forwards.PortForwardsScreen
 import com.pocketssh.ui.screens.SettingsScreen
 import com.pocketssh.ui.snippets.SnippetsScreen
 import com.pocketssh.ui.terminal.TerminalScreen
@@ -88,7 +89,10 @@ fun PocketSshApp() {
                     }
                 ),
             ) {
-                ConnectionEditScreen(onDone = { navController.popBackStack() })
+                ConnectionEditScreen(
+                    onDone = { navController.popBackStack() },
+                    onOpenForwards = { id -> navController.navigate("forwards?connectionId=$id") },
+                )
             }
             composable(
                 route = TERMINAL_ROUTE,
@@ -106,6 +110,17 @@ fun PocketSshApp() {
             }
             composable("snippets") {
                 SnippetsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = "forwards?connectionId={connectionId}",
+                arguments = listOf(
+                    navArgument("connectionId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                PortForwardsScreen(onBack = { navController.popBackStack() })
             }
         }
     }

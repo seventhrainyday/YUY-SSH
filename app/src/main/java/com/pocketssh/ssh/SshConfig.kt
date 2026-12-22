@@ -59,4 +59,14 @@ interface SshSessionHandle {
     fun write(data: ByteArray)
     fun resize(cols: Int, rows: Int)
     fun close()
+
+    // ---- port forwarding (M5) ----
+    /** Returns the actual bound local port. */
+    fun startLocalForward(bindHost: String, bindPort: Int, destHost: String, destPort: Int): Int
+    /** Returns the actual bound remote port. */
+    fun startRemoteForward(bindHost: String, bindPort: Int, destHost: String, destPort: Int): Int
+    /** Local SOCKS5 on bindHost:bindPort; returns the actual bound port. */
+    fun startDynamicForward(bindHost: String, bindPort: Int): Int
+    fun stopLocalForward(bindHost: String, bindPort: Int)
+    fun stopRemoteForward(bindHost: String, bindPort: Int)
 }
