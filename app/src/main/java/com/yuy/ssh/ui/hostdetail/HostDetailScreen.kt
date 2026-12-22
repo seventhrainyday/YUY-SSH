@@ -244,7 +244,7 @@ fun HostDetailContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(64.dp).clip(CircleShape)
-                        .background(HostStyle.avatarColor(h.groupName ?: "未分组")),
+                        .background(HostStyle.avatarColor(HostStyle.avatarKey(h.groupName, h.cw.connection.host))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

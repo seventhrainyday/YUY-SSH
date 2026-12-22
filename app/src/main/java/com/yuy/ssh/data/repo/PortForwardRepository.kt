@@ -22,4 +22,5 @@ class PortForwardRepository @Inject constructor(
     suspend fun delete(forward: PortForwardEntity) = dao.delete(forward)
     suspend fun autoStartFor(connectionId: Long): List<PortForwardEntity> = dao.getAutoStart(connectionId)
     suspend fun getAll(): List<PortForwardEntity> = dao.getAll()
+    fun observeAll(): Flow<List<PortForwardEntity>> = dao.observeAll()
 }

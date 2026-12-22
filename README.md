@@ -6,7 +6,7 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.5.4**（versionCode 18）· 阶段一/二/三已交付 · 阶段四 4A/4B/4C 完成 · **真机热修：终端 IME 遮挡 + 输入链路（见 docs/HOTFIX-ime.md）**
+**版本 1.5.5**（versionCode 19）· 阶段一/二/三已交付 · 阶段四 4A/4B/4C/4D 完成 · 真机截图见 `docs/screenshots/device-*.png`
 
 ## 功能（已实测/可验证的部分）
 

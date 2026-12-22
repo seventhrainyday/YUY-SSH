@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -274,12 +276,14 @@ fun SftpContent(
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SftpFormat.breadcrumbs(state.path).forEach { (label, full) ->
+                val crumbs = SftpFormat.breadcrumbs(state.path)
+                crumbs.forEachIndexed { i, (label, full) ->
                     TextButton(onClick = { actions.navigateTo(full) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
                         Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
                     }
-                    if (label != state.path.substringAfterLast('/').ifEmpty { "/" }) {
-                        Text("/", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // separator only between crumbs (was: a duplicate "/" after the root crumb)
+                    if (i < crumbs.lastIndex) {
+                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -324,7 +328,14 @@ fun SftpContent(
                 modifier = Modifier.padding(start = 12.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = state.showHidden, onClick = { actions.toggleHidden() }, label = { Text("隐藏文件") })
+                FilterChip(
+                    selected = state.showHidden,
+                    onClick = { actions.toggleHidden() },
+                    label = { Text(if (state.showHidden) "显示隐藏文件 ✓" else "显示隐藏文件") },
+                    leadingIcon = if (state.showHidden) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else null,
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "${state.entries.size} 项 · ${sortLabel(state)}",

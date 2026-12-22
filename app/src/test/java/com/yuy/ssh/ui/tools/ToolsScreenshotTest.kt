@@ -41,7 +41,7 @@ class ToolsScreenshotTest {
         rule.setContent {
             YuySshTheme(themeMode = ThemeMode.DARK) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    ToolsScreen(onOpenSnippets = {}, onOpenForwards = {})
+                    ToolsContent(counts = ToolCounts(snippets = 4, forwards = 3, forwardsRunning = 1, identities = 2, knownHosts = 5, proxies = 1))
                 }
             }
         }
@@ -54,7 +54,7 @@ class ToolsScreenshotTest {
         rule.setContent {
             YuySshTheme(themeMode = ThemeMode.LIGHT) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    ToolsScreen(onOpenSnippets = {}, onOpenForwards = {})
+                    ToolsContent(counts = ToolCounts(snippets = 4, forwards = 3, forwardsRunning = 1, identities = 2, knownHosts = 5, proxies = 1))
                 }
             }
         }

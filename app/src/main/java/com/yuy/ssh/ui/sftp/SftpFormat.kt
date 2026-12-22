@@ -79,6 +79,10 @@ object SftpFormat {
         return filtered.sortedWith(compareByDescending<SftpEntry> { it.isDir }.then(ordered))
     }
 
+    /** Breadcrumb display text, e.g. "/home/user" -> "/ › home › user" (no "//" doubling). */
+    fun breadcrumbDisplay(path: String): String =
+        breadcrumbs(path).joinToString(" › ") { it.first }
+
     fun breadcrumbs(path: String): List<Pair<String, String>> {
         val parts = path.split('/').filter { it.isNotEmpty() }
         val out = ArrayList<Pair<String, String>>()

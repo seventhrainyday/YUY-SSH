@@ -6,22 +6,33 @@ import java.time.ZoneId
 
 /** Pure helpers for host cards (avatar color, expiry/last-used labels). */
 object HostStyle {
-    private val palette = listOf(
-        Color(0xFF35C4A0),
-        Color(0xFF5B9DFF),
-        Color(0xFFC586C0),
-        Color(0xFFE0C069),
-        Color(0xFF56B6C2),
-        Color(0xFFFF8B6B),
-        Color(0xFF8FBF6A),
-        Color(0xFFB39DDB),
+    /** Avatar palette: dark, saturated, white initials reach >= 4.5:1 contrast on every entry. */
+    internal val avatarPalette = listOf(
+        Color(0xFF0C7D63),
+        Color(0xFF2F6FBF),
+        Color(0xFF8E44AD),
+        Color(0xFFA06609),
+        Color(0xFF117A8B),
+        Color(0xFFC0392B),
+        Color(0xFF3E7B27),
+        Color(0xFF5B4B8A),
     )
 
+    /** Deterministic FNV-1a hash so the same group/host keeps the same colour. */
     fun avatarColor(key: String): Color {
-        if (key.isEmpty()) return palette[0]
-        val idx = ((key.hashCode() % palette.size) + palette.size) % palette.size
-        return palette[idx]
+        if (key.isEmpty()) return avatarPalette[0]
+        var h = 0x811C9DC5.toInt()
+        for (ch in key) h = (h xor ch.code) * 0x01000193
+        return avatarPalette[Math.floorMod(h, avatarPalette.size)]
     }
+
+    /**
+     * Avatar key used by BOTH the host list and the host detail page:
+     * group name when the host belongs to a group (same group = same colour),
+     * otherwise the host itself so ungrouped hosts still differ.
+     */
+    fun avatarKey(groupName: String?, host: String): String =
+        groupName?.takeIf { it.isNotBlank() } ?: host.ifBlank { "?" }
 
     fun initialOf(name: String): String =
         name.trim().takeIf { it.isNotEmpty() }?.substring(0, 1)?.uppercase() ?: "?"

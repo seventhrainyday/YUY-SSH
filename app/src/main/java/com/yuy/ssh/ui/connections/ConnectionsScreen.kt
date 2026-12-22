@@ -485,7 +485,7 @@ private fun HostCard(
                 if (selecting) {
                     Checkbox(checked = selected, onCheckedChange = { actions.onToggleSelection(c.id) })
                 }
-                HostAvatar(name = c.name.ifBlank { c.host }, key = groupName ?: "未分组")
+                HostAvatar(name = c.name.ifBlank { c.host }, key = HostStyle.avatarKey(groupName, c.host))
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

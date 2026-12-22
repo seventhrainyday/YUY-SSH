@@ -19,6 +19,9 @@ interface PortForwardDao {
     @Query("SELECT * FROM port_forwards")
     suspend fun getAll(): List<PortForwardEntity>
 
+    @Query("SELECT * FROM port_forwards")
+    fun observeAll(): Flow<List<PortForwardEntity>>
+
     @Insert
     suspend fun insert(forward: PortForwardEntity): Long
 
