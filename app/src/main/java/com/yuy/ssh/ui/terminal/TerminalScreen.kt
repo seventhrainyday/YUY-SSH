@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,9 +50,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import org.connectbot.terminal.ComposeController
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -103,6 +108,8 @@ fun TerminalScreen(
         onDispose { rootView.keepScreenOn = false }
     }
     var searchBridge by remember { mutableStateOf<TerminalSearchBridge?>(null) }
+    var composeController by remember { mutableStateOf<ComposeController?>(null) }
+    var composeOn by remember { mutableStateOf(false) }
 
     val orderedKeys = remember(keyboardKeyOrder) {
         val labels = TerminalKeyOrder.reorder(SPECIAL_KEYS.map { it.first }, keyboardKeyOrder)
@@ -113,8 +120,16 @@ fun TerminalScreen(
         if (sessions.isEmpty()) onBack()
     }
 
+    // IME inset: the Scaffold's innerPadding already includes the navigation bar, so only add
+    // the part of the IME inset that exceeds the nav bar (avoids a double bottom gap).
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val imeExtra = terminalImeExtraPadding(imeBottomPx, navBottomPx)
+
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .padding(bottom = imeExtra),
     ) {
         if (chromeVisible) {
             Row(
@@ -160,6 +175,16 @@ fun TerminalScreen(
                             onClick = { showMenu = false; viewModel.setKeyboardTwoRows(!keyboardTwoRows) },
                         )
                         DropdownMenuItem(text = { Text("键盘栏按键…") }, onClick = { showMenu = false; showKeyOrderDialog = true })
+                        DropdownMenuItem(
+                            text = { Text(if (composeOn) "组合输入（中文）：开" else "组合输入（中文）：关") },
+                            onClick = {
+                                showMenu = false
+                                composeController?.let {
+                                    it.toggleComposeMode()
+                                    composeOn = !composeOn
+                                }
+                            },
+                        )
                         DropdownMenuItem(text = { Text("新会话（同主机）") }, onClick = { showMenu = false; viewModel.newSessionForActive() })
                         DropdownMenuItem(text = { Text("立即重连") }, onClick = {
                             showMenu = false
@@ -224,6 +249,14 @@ fun TerminalScreen(
             }
         }
 
+        if (composeOn) {
+            Text(
+                "组合输入：输入法先组合（如拼音选词），回车提交到终端",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
         val emulator = activeId?.let { viewModel.emulatorFor(it) }
         if (emulator != null) {
             Terminal(
@@ -236,6 +269,7 @@ fun TerminalScreen(
                 maxFontSize = (terminalFontSp + 18f).sp,
                 keyboardEnabled = true,
                 onSearchBridgeAvailable = { searchBridge = it },
+                onComposeControllerAvailable = { composeController = it },
             )
             LaunchedEffect(emulator, terminalThemeId) {
                 runCatching { emulator.setAnsiPalette(TerminalThemes.ansiArgb(termTheme)) }
@@ -748,4 +782,15 @@ private fun SnippetPlaceholderDialog(
         confirmButton = { TextButton(onClick = { onConfirm(values.toMap()) }) { Text("发送") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+/**
+ * Extra bottom padding for the terminal when the IME is open: the Scaffold innerPadding
+ * already accounts for the navigation bar, so only the part of the IME inset above it
+ * is added (prevents a double bottom gap).
+ */
+@Composable
+fun terminalImeExtraPadding(imeBottomPx: Int, navBottomPx: Int): androidx.compose.ui.unit.Dp {
+    val density = LocalDensity.current
+    return with(density) { (imeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
 }

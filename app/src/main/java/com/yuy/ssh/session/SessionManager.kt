@@ -30,6 +30,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -167,7 +168,7 @@ class SessionManager @Inject constructor(
             defaultForeground = Color(0xFFE6EDF3),
             defaultBackground = Color(0xFF0B0F14),
             onKeyboardInput = { data -> ref.get()?.let { handleKeyboard(it, data) } },
-            onResize = { dims -> ref.get()?.handle?.resize(dims.columns, dims.rows) },
+            onResize = { dims -> ref.get()?.let { scheduleResize(it, dims.columns, dims.rows) } },
         )
         val session = LiveSession(id = id, connectionId = connectionId, emulator = emulator, seq = seq)
         ref.set(session)
@@ -219,7 +220,20 @@ class SessionManager @Inject constructor(
     }
 
     fun sendSpecial(id: String, sequence: String) {
-        synchronized(lock) { live[id] }?.handle?.write(sequence.toByteArray(Charsets.UTF_8))
+        synchronized(lock) { live[id] }?.let { enqueueWrite(it, sequence.toByteArray(Charsets.UTF_8)) }
+    }
+
+    /**
+     * All SSH writes go through one background thread: IME commitText lands on the main
+     * thread, and JSch's outputStream.write throws NetworkOnMainThreadException there.
+     * The single executor also keeps keystroke order.
+     */
+    private val writeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "yuy-ssh-write").apply { isDaemon = true }
+    }
+
+    private fun enqueueWrite(session: LiveSession, data: ByteArray) {
+        writeExecutor.execute { session.handle?.write(data) }
     }
 
     fun answerHostKey(accept: Boolean) {
@@ -296,8 +310,16 @@ class SessionManager @Inject constructor(
         }
         session.title = connection.name.ifBlank { connection.host }
         session.loopActive = true
+        var attempt = 0
 
         while (!session.userClosed) {
+            // Reconnect: wipe the previous screen so a new login's MOTD/prompt does not
+            // stack on top of the old one (each reconnect would otherwise add another MOTD).
+            if (attempt > 0) runCatching {
+                session.emulator.clearScreen()
+                session.emulator.writeInput("\u001B[3J".toByteArray()) // erase scrollback (ED 3)
+            }
+            attempt++
             session.status = if (session.retryCount == 0) ConnStatus.Connecting else ConnStatus.Reconnecting
             session.error = null
             publish()
@@ -319,7 +341,7 @@ class SessionManager @Inject constructor(
                 session.retryCount = 0
                 publish()
                 if (connection.postLoginCommand.isNotBlank()) {
-                    handle.write((connection.postLoginCommand + "\r").toByteArray())
+                    enqueueWrite(session, (connection.postLoginCommand + "\r").toByteArray())
                 }
                 scheduleAutoSnippets(session, handle, connection)
                 startAutoForwards(connection.id, handle)
@@ -380,9 +402,24 @@ class SessionManager @Inject constructor(
                 .filter { SnippetUtils.autoRunEligible(it.command, connection.postLoginCommand) }
             for (sn in candidates) {
                 if (session.handle !== handle) break
-                handle.write((sn.command + "\r").toByteArray())
+                enqueueWrite(session, (sn.command + "\r").toByteArray())
                 delay(400)
             }
+        }
+    }
+
+    private val resizeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /**
+     * Debounce terminal resizes: while the IME animates, the terminal view reports many
+     * intermediate sizes; only the last stable one is sent as an SSH window-change.
+     */
+    private fun scheduleResize(session: LiveSession, cols: Int, rows: Int) {
+        if (cols <= 0 || rows <= 0) return
+        resizeJobs[session.id]?.cancel()
+        resizeJobs[session.id] = scope.launch {
+            delay(350)
+            session.handle?.resize(cols, rows)
         }
     }
 
@@ -462,7 +499,7 @@ class SessionManager @Inject constructor(
             session.altArmed = false
             publish()
         }
-        session.handle?.write(bytes)
+        enqueueWrite(session, bytes)
     }
 
     private fun applyCtrl(data: ByteArray): ByteArray = ByteArray(data.size) { i ->

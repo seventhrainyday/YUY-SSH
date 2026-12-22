@@ -101,7 +101,8 @@ class JschEngine {
                     try {
                         outputStream.write(data)
                         outputStream.flush()
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        android.util.Log.w("SshWrite", "write failed: $e")
                     }
                 }
 

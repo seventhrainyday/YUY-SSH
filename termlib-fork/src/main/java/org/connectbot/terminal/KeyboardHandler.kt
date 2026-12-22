@@ -16,6 +16,8 @@
  */
 package org.connectbot.terminal
 
+import android.util.Log
+
 import android.view.KeyCharacterMap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

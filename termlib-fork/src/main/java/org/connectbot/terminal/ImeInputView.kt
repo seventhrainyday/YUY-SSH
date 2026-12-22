@@ -20,6 +20,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Build
 import android.text.Editable
+import android.util.Log
 import android.text.Selection
 import android.view.KeyEvent
 import android.view.View
@@ -529,6 +530,9 @@ internal class ImeInputView(
             }
             if (!fullEditor) {
                 if (committedText.isNotEmpty()) {
+                    // Verified on Android 13 / Gboard 13: in TYPE_NULL mode Gboard sends plain
+                    // letters ONLY via commitText (no sendKeyEvent, no raw view key event), so
+                    // this commitText path is the main input route for Gboard - keep it.
                     // When in TYPE_NULL mode, Gboard sends regular characters (a-z, etc.) via BOTH
                     // sendKeyEvent AND a raw View.dispatchKeyEvent.
                     //
