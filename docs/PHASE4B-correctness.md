@@ -39,7 +39,7 @@
 - `ConnectionEditViewModel` 用 `KnownHostDao.findAny(host, port)` 取已存指纹传给 `ConnectionTester.test(knownFingerprint=…)`
 - 不一致时诊断明确报 **HOSTKEY ✗「指纹变更：现在是…，已记录的是…」** 并停止（不再笼统失败）
 
-## 测试（103 tests, 0 failed；新增 8）
+## 测试（103 tests, 0 failed；较 4A 新增 3）
 - `Migration5To6Test`（新增列 + 旧数据保留）
 - `ConnectionTesterIntegrationTest`：`changed_known_fingerprint_reports_指纹变更`
 - `SnippetUtilsTest.auto_run_eligibility`
