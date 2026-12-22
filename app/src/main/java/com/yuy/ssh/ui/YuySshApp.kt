@@ -29,6 +29,7 @@ import com.yuy.ssh.ui.connections.ConnectionEditScreen
 import com.yuy.ssh.ui.connections.ConnectionsScreen
 import com.yuy.ssh.ui.forwards.PortForwardsScreen
 import com.yuy.ssh.ui.hostdetail.HostDetailScreen
+import com.yuy.ssh.ui.identities.IdentitiesScreen
 import com.yuy.ssh.ui.knownhosts.KnownHostsScreen
 import com.yuy.ssh.ui.proxies.ProxiesScreen
 import com.yuy.ssh.ui.screens.SettingsScreen
@@ -148,6 +149,7 @@ fun YuySshApp() {
                     onOpenForwards = { navController.navigate("pick-forward-connection") },
                     onOpenKnownHosts = { navController.navigate("known-hosts") },
                     onOpenProxies = { navController.navigate("proxies") },
+                    onOpenIdentities = { navController.navigate("identities") },
                 )
             }
             composable(Dest.Settings.route) {
@@ -161,6 +163,9 @@ fun YuySshApp() {
             }
             composable("proxies") {
                 ProxiesScreen(onBack = { navController.popBackStack() })
+            }
+            composable("identities") {
+                IdentitiesScreen(onBack = { navController.popBackStack() })
             }
             composable("pick-forward-connection") {
                 PickConnectionScreen(

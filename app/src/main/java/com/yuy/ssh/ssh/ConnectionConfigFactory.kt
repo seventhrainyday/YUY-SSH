@@ -1,6 +1,7 @@
 package com.yuy.ssh.ssh
 
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.dao.IdentityDao
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.entity.ConnectionEntity
 import com.yuy.ssh.data.entity.ProxyType
@@ -13,19 +14,31 @@ import javax.inject.Singleton
 class ConnectionConfigFactory @Inject constructor(
     private val repo: ConnectionRepository,
     private val secretsStore: SecretsStore,
+    private val identityDao: IdentityDao,
 ) {
     suspend fun build(connection: ConnectionEntity, cols: Int = 80, rows: Int = 24): SshConnectConfig {
-        val secret = connection.credentialAlias?.let { secretsStore.get(it) }
         return SshConnectConfig(
             host = connection.host,
             port = connection.port,
             username = connection.username,
-            auth = authFor(connection.authType, secret),
+            auth = authForConnection(connection),
             cols = cols,
             rows = rows,
             proxy = connection.proxyId?.let { loadProxyConfig(it) },
             jumpChain = repo.getJumpIds(connection.id).mapNotNull { loadHop(it) },
         )
+    }
+
+    /** Resolves a connection's auth: an attached identity (private key) wins over its own secret. */
+    private suspend fun authForConnection(c: ConnectionEntity): SshAuth {
+        val identity = c.identityId?.let { identityDao.getById(it) }
+        if (identity != null) {
+            val pem = identity.secretAlias?.let { secretsStore.get(it) } ?: ""
+            val pass = identity.passphraseAlias?.let { secretsStore.get(it) }
+            return SshAuth.PrivateKey(pem, pass)
+        }
+        val secret = c.credentialAlias?.let { secretsStore.get(it) }
+        return authFor(c.authType, secret)
     }
 
     fun authFor(authType: AuthType, secret: String?): SshAuth = when (authType) {
@@ -49,12 +62,11 @@ class ConnectionConfigFactory @Inject constructor(
 
     private suspend fun loadHop(jumpId: Long): SshJumpHop? {
         val c = repo.getConnection(jumpId)?.connection ?: return null
-        val secret = c.credentialAlias?.let { secretsStore.get(it) }
         return SshJumpHop(
             host = c.host,
             port = c.port,
             username = c.username,
-            auth = authFor(c.authType, secret),
+            auth = authForConnection(c),
             proxy = c.proxyId?.let { loadProxyConfig(it) },
         )
     }

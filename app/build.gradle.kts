@@ -13,8 +13,8 @@ android {
         applicationId = "com.yuy.ssh"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.4.0"
+        versionCode = 11
+        versionName = "1.4.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -117,4 +117,8 @@ dependencies {
     // In-process SSH server for engine integration tests (test-only, Apache-2.0)
     testImplementation("org.apache.sshd:sshd-core:2.21.0")
     testImplementation("org.apache.sshd:sshd-sftp:2.21.0")
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

@@ -85,6 +85,7 @@ class ConnectionRepository @Inject constructor(
             authType = input.authType,
             credentialAlias = alias,
             proxyId = input.proxyId,
+            identityId = existing?.identityId,
             postLoginCommand = input.postLoginCommand,
             vendor = input.vendor.trim(),
             region = input.region.trim(),
@@ -118,6 +119,9 @@ class ConnectionRepository @Inject constructor(
         }
         return id
     }
+
+    suspend fun setConnectionIdentity(id: Long, identityId: Long?) =
+        connectionDao.setIdentity(id, identityId, System.currentTimeMillis())
 
     suspend fun setFavorite(id: Long, favorite: Boolean) =
         connectionDao.setFavorite(id, favorite, System.currentTimeMillis())

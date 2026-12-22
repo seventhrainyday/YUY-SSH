@@ -19,6 +19,7 @@ data class ConnectionEntity(
     val authType: AuthType = AuthType.PASSWORD,
     val credentialAlias: String? = null,
     val proxyId: Long? = null,
+    val identityId: Long? = null,
     val postLoginCommand: String = "",
     val vendor: String = "",
     val region: String = "",

@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.yuy.ssh.data.dao.ConnectionDao
 import com.yuy.ssh.data.dao.GroupDao
+import com.yuy.ssh.data.dao.IdentityDao
 import com.yuy.ssh.data.dao.KnownHostDao
 import com.yuy.ssh.data.dao.PortForwardDao
 import com.yuy.ssh.data.dao.ProxyDao
@@ -15,6 +16,7 @@ import com.yuy.ssh.data.entity.ConnectionEntity
 import com.yuy.ssh.data.entity.ConnectionJumpCrossRef
 import com.yuy.ssh.data.entity.ConnectionTagCrossRef
 import com.yuy.ssh.data.entity.GroupEntity
+import com.yuy.ssh.data.entity.IdentityEntity
 import com.yuy.ssh.data.entity.KnownHostEntity
 import com.yuy.ssh.data.entity.PortForwardEntity
 import com.yuy.ssh.data.entity.ProxyEntity
@@ -34,9 +36,10 @@ import com.yuy.ssh.data.entity.TagEntity
         KnownHostEntity::class,
         SnippetEntity::class,
         PortForwardEntity::class,
+        IdentityEntity::class,
     ],
-    version = 4,
-    exportSchema = false,
+    version = 5,
+    exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -48,6 +51,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun knownHostDao(): KnownHostDao
     abstract fun snippetDao(): SnippetDao
     abstract fun portForwardDao(): PortForwardDao
+    abstract fun identityDao(): IdentityDao
 
     companion object {
         const val NAME = "yuy-ssh.db"

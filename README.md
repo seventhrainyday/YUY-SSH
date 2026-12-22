@@ -6,7 +6,7 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.4.0**（versionCode 10）· 阶段一（SFTP）已交付 · 阶段二（界面重做）已完成 · **阶段三进行中**（已知主机/代理/应用锁增强）
+**版本 1.4.1**（versionCode 11）· 阶段一（SFTP）已交付 · 阶段二（界面重做）已完成 · **阶段三进行中**（已知主机/代理/应用锁/密钥库）
 
 ## 功能（已实测/可验证的部分）
 
@@ -19,7 +19,7 @@
 - **终端页**：可收起顶栏（沉浸）、标签色点显示连接状态、菜单收纳 SFTP/片段/搜索/字号/主题/重连/断开、
   连接/重连横幅带倒计时（立即重连 / 取消）、字号 8–24sp、5 套终端主题、屏幕常亮、键盘栏两行/按键自定义排序、触感反馈
 - **宽屏适配**：≥840dp 主机列表 + 详情双栏；系统字体缩放（sp）跟随
-- **工具页（阶段三）**：已知主机管理（看指纹/删除）、代理管理（增删改 + 连通性测试）
+- **工具页（阶段三）**：已知主机管理（看指纹/删除）、代理管理（增删改 + 连通性测试）、密钥库（生成 Ed25519/RSA/ECDSA、导入、指纹、复制公钥、口令、绑定多台主机）
 - **应用锁增强**：锁定时长（立即/1分/5分）、防止截屏（FLAG_SECURE）、切后台清空剪贴板
 - **连接管理**：增删改查 / 分组 / 标签 / 搜索 / 收藏 / 备注（商家·地区·到期日·登录后命令）
 - **认证**：密码、私钥（Ed25519 / RSA / ECDSA，App 内生成或导入）、keyboard-interactive；
@@ -42,7 +42,7 @@
 - 「登录后自动执行命令」尚未发送
 - 片段「登录自动执行」未实现
 - 阶段二余下：无（已交付 1.2.0–1.3.0；真机验收待跑）
-- 阶段三余下：密钥库 / 到期提醒 / 状态卡 / 片段增强 / 转发运行态 / 连接克隆 / 二维码 等
+- 阶段三余下：到期提醒 / 状态卡 / 片段增强 / 转发运行态 / 连接克隆 / 二维码 等
 
 ## 截图
 `docs/screenshots/`（Robolectric 渲染的真实 Compose 页面，**非真机**）：
@@ -53,7 +53,7 @@
 Kotlin 2.4 · Compose Material3 · Hilt · Room · Coroutines ·
 SSH 引擎 `com.github.mwiede:jsch` · 终端模拟器 `termlib`（本地 fork，见 `termlib-fork/`）· BouncyCastle
 
-凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。
+凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v5（含 `identities` 表；迁移 4→5 已有测试，无破坏性降级回退）。
 
 ## 构建
 ```bash
@@ -72,6 +72,7 @@ release 签名通过环境变量注入（`YUY_KEYSTORE` / `YUY_KS_PASS` / `YUY_K
 - 阶段二（终端页打磨）：`docs/PHASE2d-terminal.md`
 - 阶段二（收尾：左滑/触感/动效/键盘排序/双栏）：`docs/PHASE2e-polish.md`
 - 阶段三（已知主机/代理/应用锁增强）：`docs/PHASE3a-knownhosts-proxies-applock.md`
+- 阶段三（密钥库 + Room 4→5 迁移）：`docs/PHASE3b-identities-migration.md`
 - v1.0.0 审计 / 差距清单：`docs/AUDIT-v1.0.0.md`
 - 架构 / 许可证 / 真机验收清单：`docs/FINAL-report.md`
 - 许可证审计：`docs/licenses.md`

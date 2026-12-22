@@ -42,6 +42,9 @@ interface ConnectionDao {
     @Query("UPDATE connections SET lastUsedAt = :now WHERE id = :id")
     suspend fun touchLastUsed(id: Long, now: Long)
 
+    @Query("UPDATE connections SET identityId = :identityId, updatedAt = :now WHERE id = :id")
+    suspend fun setIdentity(id: Long, identityId: Long?, now: Long)
+
     // ---- tag links ----
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTagRefs(refs: List<ConnectionTagCrossRef>)
