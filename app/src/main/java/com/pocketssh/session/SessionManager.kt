@@ -1,0 +1,308 @@
+package com.pocketssh.session
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
+import com.pocketssh.data.crypto.SecretsStore
+import com.pocketssh.data.dao.KnownHostDao
+import com.pocketssh.data.entity.KnownHostEntity
+import com.pocketssh.data.repo.ConnectionRepository
+import com.pocketssh.service.SessionService
+import com.pocketssh.ssh.HostKeyVerifier
+import com.pocketssh.ssh.JschEngine
+import com.pocketssh.ssh.SshAuth
+import com.pocketssh.ssh.SshConnectConfig
+import com.pocketssh.ssh.SshSessionHandle
+import com.pocketssh.ui.terminal.ConnStatus
+import com.pocketssh.ui.terminal.HostKeyPrompt
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.connectbot.terminal.TerminalEmulator
+import org.connectbot.terminal.TerminalEmulatorFactory
+import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * App-scoped owner of live SSH sessions (one tab per connection). Lives outside
+ * any ViewModel so sessions survive screen changes and can run in a foreground
+ * service. Handles connect, host-key TOFU, auto-reconnect and keyboard modifiers.
+ */
+@Singleton
+class SessionManager @Inject constructor(
+    private val repo: ConnectionRepository,
+    private val knownHostDao: KnownHostDao,
+    private val secretsStore: SecretsStore,
+    @ApplicationContext private val context: Context,
+) {
+    data class SessionUi(
+        val id: String,
+        val connectionId: Long,
+        val title: String,
+        val status: ConnStatus,
+        val error: String? = null,
+        val ctrlArmed: Boolean = false,
+        val altArmed: Boolean = false,
+    )
+
+    private class LiveSession(
+        val id: String,
+        val connectionId: Long,
+        val emulator: TerminalEmulator,
+    ) {
+        @Volatile var title: String = ""
+        @Volatile var handle: SshSessionHandle? = null
+        @Volatile var status: ConnStatus = ConnStatus.Connecting
+        @Volatile var error: String? = null
+        @Volatile var userClosed: Boolean = false
+        @Volatile var ctrlArmed: Boolean = false
+        @Volatile var altArmed: Boolean = false
+        @Volatile var disconnectSignal: CompletableDeferred<Unit>? = null
+        var retryCount: Int = 0
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val engine = JschEngine()
+    private val lock = Any()
+    private val live = LinkedHashMap<String, LiveSession>()
+
+    private val _sessions = MutableStateFlow<List<SessionUi>>(emptyList())
+    val sessions: StateFlow<List<SessionUi>> = _sessions.asStateFlow()
+
+    private val _activeId = MutableStateFlow<String?>(null)
+    val activeId: StateFlow<String?> = _activeId.asStateFlow()
+
+    private val _hostKeyPrompt = MutableStateFlow<HostKeyPrompt?>(null)
+    val hostKeyPrompt: StateFlow<HostKeyPrompt?> = _hostKeyPrompt.asStateFlow()
+    @Volatile private var pendingDecision: CompletableDeferred<Boolean>? = null
+
+    private val hostKeyVerifier = HostKeyVerifier { info ->
+        val existing = runBlocking { knownHostDao.find(info.host, info.port, info.keyType) }
+        if (existing != null && existing.sha256Fingerprint == info.sha256Fingerprint) {
+            true
+        } else {
+            val deferred = CompletableDeferred<Boolean>()
+            pendingDecision = deferred
+            _hostKeyPrompt.value = HostKeyPrompt(info, existing)
+            val accepted = runBlocking { deferred.await() }
+            _hostKeyPrompt.value = null
+            pendingDecision = null
+            if (accepted) {
+                runBlocking {
+                    knownHostDao.upsert(
+                        KnownHostEntity(
+                            host = info.host,
+                            port = info.port,
+                            keyType = info.keyType,
+                            sha256Fingerprint = info.sha256Fingerprint,
+                            addedAt = System.currentTimeMillis(),
+                        )
+                    )
+                }
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    // ---- public API ----
+
+    fun openOrActivate(connectionId: Long) {
+        val id = connectionId.toString()
+        val exists = synchronized(lock) { live.containsKey(id) }
+        if (exists) {
+            _activeId.value = id
+            return
+        }
+        val ref = AtomicReference<LiveSession?>()
+        val emulator = TerminalEmulatorFactory.create(
+            initialRows = 24,
+            initialCols = 80,
+            defaultForeground = Color(0xFFE6EDF3),
+            defaultBackground = Color(0xFF0B0F14),
+            onKeyboardInput = { data -> ref.get()?.let { handleKeyboard(it, data) } },
+            onResize = { dims -> ref.get()?.handle?.resize(dims.columns, dims.rows) },
+        )
+        val session = LiveSession(id = id, connectionId = connectionId, emulator = emulator)
+        ref.set(session)
+        synchronized(lock) { live[id] = session }
+        _activeId.value = id
+        publish()
+        updateService()
+        scope.launch { runSessionLoop(session) }
+    }
+
+    fun setActive(id: String) { _activeId.value = id }
+
+    fun closeSession(id: String) {
+        val session = synchronized(lock) { live.remove(id) }
+        if (session != null) {
+            session.userClosed = true
+            session.disconnectSignal?.complete(Unit)
+            session.handle?.close()
+            session.handle = null
+            runCatching { session.emulator.close() }
+        }
+        if (_activeId.value == id) {
+            _activeId.value = synchronized(lock) { live.keys.lastOrNull() }
+        }
+        publish()
+        updateService()
+    }
+
+    fun emulatorFor(id: String): TerminalEmulator? = synchronized(lock) { live[id] }?.emulator
+
+    fun toggleCtrl(id: String) {
+        val s = synchronized(lock) { live[id] } ?: return
+        s.ctrlArmed = !s.ctrlArmed
+        publish()
+    }
+
+    fun toggleAlt(id: String) {
+        val s = synchronized(lock) { live[id] } ?: return
+        s.altArmed = !s.altArmed
+        publish()
+    }
+
+    fun sendSpecial(id: String, sequence: String) {
+        synchronized(lock) { live[id] }?.handle?.write(sequence.toByteArray(Charsets.UTF_8))
+    }
+
+    fun answerHostKey(accept: Boolean) {
+        pendingDecision?.complete(accept)
+    }
+
+    // ---- internals ----
+
+    private fun publish() {
+        val list = synchronized(lock) {
+            live.values.map {
+                SessionUi(
+                    id = it.id,
+                    connectionId = it.connectionId,
+                    title = it.title.ifBlank { "会话 ${it.connectionId}" },
+                    status = it.status,
+                    error = it.error,
+                    ctrlArmed = it.ctrlArmed,
+                    altArmed = it.altArmed,
+                )
+            }
+        }
+        _sessions.value = list
+    }
+
+    private fun updateService() {
+        val hasAny = synchronized(lock) { live.isNotEmpty() }
+        val intent = Intent(context, SessionService::class.java)
+        if (hasAny) {
+            ContextCompat.startForegroundService(context, intent)
+        } else {
+            context.stopService(intent)
+        }
+    }
+
+    private suspend fun runSessionLoop(session: LiveSession) {
+        val connection = repo.getConnection(session.connectionId)?.connection
+        if (connection == null) {
+            session.status = ConnStatus.Disconnected
+            session.error = "连接不存在"
+            publish()
+            return
+        }
+        session.title = connection.name.ifBlank { connection.host }
+        val password = connection.credentialAlias?.let { secretsStore.get(it) } ?: ""
+
+        while (!session.userClosed) {
+            session.status = if (session.retryCount == 0) ConnStatus.Connecting else ConnStatus.Reconnecting
+            session.error = null
+            publish()
+
+            val signal = CompletableDeferred<Unit>()
+            session.disconnectSignal = signal
+            val config = SshConnectConfig(
+                host = connection.host,
+                port = connection.port,
+                username = connection.username,
+                auth = SshAuth.Password(password),
+                cols = session.emulator.dimensions.columns,
+                rows = session.emulator.dimensions.rows,
+            )
+            try {
+                val handle = withContext(Dispatchers.IO) {
+                    engine.open(
+                        config = config,
+                        verifier = hostKeyVerifier,
+                        onOutput = { data -> session.emulator.writeInput(data) },
+                        onDisconnected = { _ -> signal.complete(Unit) },
+                    )
+                }
+                session.handle = handle
+                session.status = ConnStatus.Connected
+                session.retryCount = 0
+                publish()
+                if (connection.postLoginCommand.isNotBlank()) {
+                    handle.write((connection.postLoginCommand + "\r").toByteArray())
+                }
+                signal.await()
+                session.handle = null
+            } catch (e: Throwable) {
+                session.error = e.message ?: e.javaClass.simpleName
+                session.handle = null
+                publish()
+            }
+
+            if (session.userClosed) break
+            session.retryCount++
+            if (session.retryCount > MAX_RETRIES) {
+                session.status = ConnStatus.Disconnected
+                publish()
+                break
+            }
+            session.status = ConnStatus.Reconnecting
+            publish()
+            delay(RETRY_DELAY_MS * session.retryCount)
+        }
+    }
+
+    private fun handleKeyboard(session: LiveSession, data: ByteArray) {
+        var bytes = data
+        if (session.ctrlArmed) {
+            bytes = applyCtrl(bytes)
+            session.ctrlArmed = false
+            publish()
+        }
+        if (session.altArmed) {
+            bytes = byteArrayOf(0x1B) + bytes
+            session.altArmed = false
+            publish()
+        }
+        session.handle?.write(bytes)
+    }
+
+    private fun applyCtrl(data: ByteArray): ByteArray = ByteArray(data.size) { i ->
+        val b = data[i].toInt()
+        when (b) {
+            in 'a'.code..'z'.code -> (b - 'a'.code + 1).toByte()
+            in 'A'.code..'Z'.code -> (b - 'A'.code + 1).toByte()
+            ' '.code -> 0
+            else -> data[i]
+        }
+    }
+
+    private companion object {
+        const val MAX_RETRIES = 3
+        const val RETRY_DELAY_MS = 2_000L
+    }
+}

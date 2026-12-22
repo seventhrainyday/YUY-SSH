@@ -3,6 +3,7 @@ package com.pocketssh.ui.terminal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,15 +11,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketssh.session.SessionManager
 import org.connectbot.terminal.Terminal
 
 @Composable
@@ -39,10 +45,14 @@ fun TerminalScreen(
     onBack: () -> Unit,
     viewModel: TerminalViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val sessions by viewModel.sessionList.collectAsStateWithLifecycle()
+    val activeId by viewModel.activeId.collectAsStateWithLifecycle()
     val prompt by viewModel.hostKeyPrompt.collectAsStateWithLifecycle()
+    val active = sessions.firstOrNull { it.id == activeId }
 
-    LaunchedEffect(Unit) { viewModel.start() }
+    LaunchedEffect(sessions.isEmpty()) {
+        if (sessions.isEmpty()) onBack()
+    }
 
     Column(
         modifier = Modifier
@@ -60,29 +70,29 @@ fun TerminalScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = state.title.ifBlank { "终端" },
+                    text = active?.title ?: "终端",
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = when (state.status) {
-                        ConnStatus.Idle -> "待连接"
-                        ConnStatus.Connecting -> "连接中…"
-                        ConnStatus.Connected -> "已连接"
-                        ConnStatus.Disconnected -> "已断开"
-                    },
+                    text = statusLabel(active?.status),
                     style = MaterialTheme.typography.labelSmall,
-                    color = when (state.status) {
-                        ConnStatus.Connected -> MaterialTheme.colorScheme.primary
-                        ConnStatus.Disconnected -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = statusColor(active?.status),
                 )
             }
         }
 
-        state.error?.let {
+        if (sessions.isNotEmpty()) {
+            SessionTabs(
+                sessions = sessions,
+                activeId = activeId,
+                onSelect = viewModel::setActive,
+                onClose = viewModel::closeSession,
+            )
+        }
+
+        active?.error?.let {
             Text(
                 text = it,
                 color = MaterialTheme.colorScheme.error,
@@ -91,23 +101,31 @@ fun TerminalScreen(
             )
         }
 
-        Terminal(
-            terminalEmulator = viewModel.emulator,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            backgroundColor = Color(0xFF0B0F14),
-            foregroundColor = Color(0xFFE6EDF3),
-            keyboardEnabled = true,
-        )
+        val emulator = activeId?.let { viewModel.emulatorFor(it) }
+        if (emulator != null) {
+            Terminal(
+                terminalEmulator = emulator,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                backgroundColor = Color(0xFF0B0F14),
+                foregroundColor = Color(0xFFE6EDF3),
+                keyboardEnabled = true,
+            )
 
-        KeyboardBar(
-            ctrlArmed = state.ctrlArmed,
-            altArmed = state.altArmed,
-            onToggleCtrl = viewModel::toggleCtrl,
-            onToggleAlt = viewModel::toggleAlt,
-            onSpecial = viewModel::sendSpecial,
-        )
+            val id = activeId
+            KeyboardBar(
+                ctrlArmed = active?.ctrlArmed ?: false,
+                altArmed = active?.altArmed ?: false,
+                onToggleCtrl = { if (id != null) viewModel.toggleCtrl(id) },
+                onToggleAlt = { if (id != null) viewModel.toggleAlt(id) },
+                onSpecial = { seq -> if (id != null) viewModel.sendSpecial(id, seq) },
+            )
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("没有活动会话", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 
     prompt?.let { p ->
@@ -116,6 +134,73 @@ fun TerminalScreen(
             onAccept = { viewModel.answerHostKey(true) },
             onReject = { viewModel.answerHostKey(false) },
         )
+    }
+}
+
+private fun statusLabel(status: ConnStatus?): String = when (status) {
+    null, ConnStatus.Idle -> "待连接"
+    ConnStatus.Connecting -> "连接中…"
+    ConnStatus.Connected -> "已连接"
+    ConnStatus.Reconnecting -> "重新连接中…"
+    ConnStatus.Disconnected -> "已断开"
+}
+
+@Composable
+private fun statusColor(status: ConnStatus?): Color = when (status) {
+    ConnStatus.Connected -> MaterialTheme.colorScheme.primary
+    ConnStatus.Disconnected -> MaterialTheme.colorScheme.error
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+private fun SessionTabs(
+    sessions: List<SessionManager.SessionUi>,
+    activeId: String?,
+    onSelect: (String) -> Unit,
+    onClose: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        sessions.forEach { s ->
+            val active = s.id == activeId
+            Surface(
+                onClick = { onSelect(s.id) },
+                shape = MaterialTheme.shapes.small,
+                color = if (active) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 12.dp),
+                ) {
+                    Text(
+                        text = s.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 140.dp),
+                    )
+                    IconButton(
+                        onClick = { onClose(s.id) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "关闭会话",
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -194,7 +279,7 @@ private fun HostKeyDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                     Text(
-                        text = prompt.existing!!.sha256Fingerprint,
+                        text = prompt.existing?.sha256Fingerprint ?: "",
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
