@@ -76,6 +76,7 @@ class QrImportViewModel @Inject constructor(
 @Composable
 fun QrImportScreen(
     onBack: () -> Unit,
+    onScan: () -> Unit = {},
     viewModel: QrImportViewModel = hiltViewModel(),
 ) {
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -104,6 +105,7 @@ fun QrImportScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             Row(modifier = Modifier.padding(top = 8.dp)) {
+                TextButton(onClick = onScan) { Text("扫描二维码") }
                 TextButton(onClick = {
                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()

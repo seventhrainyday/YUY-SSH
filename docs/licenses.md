@@ -31,3 +31,7 @@ org.apache.sshd:sshd-common (Apache-2.0).
 All runtime dependencies are permissive (Apache-2.0 / BSD-style / MIT / Bouncy Castle MIT-like). **No copyleft in the app classpath.**
 
 > Audit the resolved tree each milestone: `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`.
+
+## androidx.camera (camera-core / camera-camera2 / camera-lifecycle / camera-view 1.4.1) — Apache-2.0
+
+Used for QR scanning (frame analysis).
