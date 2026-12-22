@@ -43,6 +43,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketssh.data.entity.SnippetEntity
 import com.pocketssh.session.SessionManager
+import org.connectbot.terminal.SelectionController
 import org.connectbot.terminal.Terminal
 @Composable
 fun TerminalScreen(
@@ -56,6 +57,8 @@ fun TerminalScreen(
     val snippets by viewModel.snippets.collectAsStateWithLifecycle()
     val active = sessions.firstOrNull { it.id == activeId }
     var showSnippets by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var selectionController by remember { mutableStateOf<SelectionController?>(null) }
 
     LaunchedEffect(sessions.isEmpty()) {
         if (sessions.isEmpty()) onBack()
@@ -121,6 +124,7 @@ fun TerminalScreen(
                 backgroundColor = Color(0xFF0B0F14),
                 foregroundColor = Color(0xFFE6EDF3),
                 keyboardEnabled = true,
+                onSelectionControllerAvailable = { selectionController = it },
             )
 
             val id = activeId
@@ -131,6 +135,7 @@ fun TerminalScreen(
                 onToggleAlt = { if (id != null) viewModel.toggleAlt(id) },
                 onSpecial = { seq -> if (id != null) viewModel.sendSpecial(id, seq) },
                 onOpenSnippets = { showSnippets = true },
+                onOpenSearch = { showSearch = true },
             )
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -155,6 +160,13 @@ fun TerminalScreen(
                 viewModel.sendSnippet(command)
                 showSnippets = false
             },
+        )
+    }
+
+    if (showSearch) {
+        TerminalSearchDialog(
+            controller = selectionController,
+            onDismiss = { showSearch = false },
         )
     }
 }
@@ -290,6 +302,7 @@ private fun KeyboardBar(
     onToggleAlt: () -> Unit,
     onSpecial: (String) -> Unit,
     onOpenSnippets: () -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -300,6 +313,7 @@ private fun KeyboardBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KeyButton("片段", active = false, onClick = onOpenSnippets)
+        KeyButton("搜索", active = false, onClick = onOpenSearch)
         KeyButton("Ctrl", active = ctrlArmed, onClick = onToggleCtrl)
         KeyButton("Alt", active = altArmed, onClick = onToggleAlt)
         SPECIAL_KEYS.forEach { (label, seq) ->
