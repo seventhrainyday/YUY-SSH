@@ -60,6 +60,12 @@ data class SftpEntry(
     val isDir: Boolean,
     val size: Long,
     val modifiedAt: Long,
+    /** UNIX permission bits (e.g. 0644). 0 when unknown. */
+    val permissions: Int = 0,
+    val isSymlink: Boolean = false,
+    val linkTarget: String? = null,
+    val ownerId: Int = -1,
+    val groupId: Int = -1,
 )
 
 /** Handle to an open interactive shell session. */

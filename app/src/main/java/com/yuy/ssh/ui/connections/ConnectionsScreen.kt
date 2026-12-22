@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
@@ -43,6 +44,7 @@ fun ConnectionsScreen(
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
     onOpen: (Long) -> Unit,
+    onOpenSftp: (Long) -> Unit = {},
     viewModel: ConnectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -140,6 +142,7 @@ fun ConnectionsScreen(
                             },
                             onEdit = { onEdit(cw.connection.id) },
                             onToggleFavorite = { viewModel.toggleFavorite(cw) },
+                            onOpenSftp = { onOpenSftp(cw.connection.id) },
                         )
                     }
                 }
@@ -164,6 +167,7 @@ private fun ConnectionCard(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onOpenSftp: () -> Unit = {},
 ) {
     val c = cw.connection
     Card(
@@ -215,6 +219,9 @@ private fun ConnectionCard(
                     tint = if (c.isFavorite) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            IconButton(onClick = onOpenSftp) {
+                Icon(Icons.Filled.Folder, contentDescription = "文件（SFTP）")
             }
             IconButton(onClick = onEdit) {
                 Icon(Icons.Filled.Edit, contentDescription = "编辑")

@@ -218,6 +218,64 @@ class JschEngine {
         }
     }
 
+    // ---- dedicated SFTP connection (Phase 1) ----
+
+    /**
+     * Opens a standalone SFTP session over its OWN SSH connection (does not touch any
+     * terminal/shell session). Supports jump chains, proxies and host-key TOFU.
+     */
+    fun openSftp(config: SshConnectConfig, verifier: HostKeyVerifier): SftpSession {
+        SshCrypto.ensureProvider()
+        val jsch = JSch()
+        val sessions = mutableListOf<Session>()
+        var previous: Session? = null
+        try {
+            for (hop in config.jumpChain) {
+                val s = connectLevel(
+                    jsch = jsch,
+                    host = hop.host,
+                    port = hop.port,
+                    username = hop.username,
+                    auth = hop.auth,
+                    proxyConfig = if (previous == null) hop.proxy else null,
+                    previous = previous,
+                    verifier = verifier,
+                    config = config,
+                )
+                sessions.add(s)
+                previous = s
+            }
+            val session = connectLevel(
+                jsch = jsch,
+                host = config.host,
+                port = config.port,
+                username = config.username,
+                auth = config.auth,
+                proxyConfig = if (previous == null) config.proxy else null,
+                previous = previous,
+                verifier = verifier,
+                config = config,
+            )
+            sessions.add(session)
+
+            val channel = try {
+                session.openChannel("sftp") as ChannelSftp
+            } catch (e: Throwable) {
+                throw SftpErrors.map(e)
+            }
+            try {
+                channel.connect(config.connectTimeoutMs)
+            } catch (e: Throwable) {
+                runCatching { channel.disconnect() }
+                throw SftpErrors.map(e)
+            }
+            return JschSftpSession(session, channel, sessions)
+        } catch (e: Throwable) {
+            for (s in sessions.asReversed()) runCatching { s.disconnect() }
+            throw e
+        }
+    }
+
     private fun connectLevel(
         jsch: JSch,
         host: String,

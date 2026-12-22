@@ -1,0 +1,102 @@
+package com.yuy.ssh.ui.sftp
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.yuy.ssh.session.TransferDirection
+import com.yuy.ssh.session.TransferState
+import com.yuy.ssh.session.TransferUi
+import com.yuy.ssh.ssh.SftpEntry
+import com.yuy.ssh.ui.theme.YuySshTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Renders the real Compose SFTP screen with Robolectric native graphics and saves
+ * PNG screenshots under docs/screenshots/ (not a device screenshot — see docs).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SftpScreenshotTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private fun sampleState() = SftpUiState(
+        connected = true,
+        home = "/home/deploy",
+        path = "/home/deploy",
+        entries = SftpFormat.filterAndSort(
+            listOf(
+            SftpEntry("logs", "/home/deploy/logs", isDir = true, size = 0, modifiedAt = 1_733_000_000_000, permissions = 0x1ED),
+            SftpEntry("backup", "/home/deploy/backup", isDir = true, size = 0, modifiedAt = 1_732_900_000_000, permissions = 0x1ED),
+            SftpEntry("deploy.sh", "/home/deploy/deploy.sh", isDir = false, size = 2048, modifiedAt = 1_733_100_000_000, permissions = 0x1A4),
+            SftpEntry("app.log", "/home/deploy/app.log", isDir = false, size = 5_242_880, modifiedAt = 1_733_150_000_000, permissions = 0x1A4),
+            SftpEntry("nginx.conf", "/home/deploy/nginx.conf", isDir = false, size = 1630, modifiedAt = 1_733_120_000_000, permissions = 0x1A4),
+            SftpEntry("screenshot.png", "/home/deploy/screenshot.png", isDir = false, size = 350_000, modifiedAt = 1_733_050_000_000, permissions = 0x1A4),
+            SftpEntry("dist.tar.gz", "/home/deploy/dist.tar.gz", isDir = false, size = 41_000_000, modifiedAt = 1_733_010_000_000, permissions = 0x1A4),
+            SftpEntry("current", "/home/deploy/current", isDir = true, isSymlink = true, linkTarget = "/srv/app/release-42", size = 0, modifiedAt = 1_733_160_000_000, permissions = 0x1FF),
+            ),
+            query = "", showHidden = false, sort = SftpSort.NAME, ascending = true,
+        ),
+    )
+
+    private fun sampleTransfers() = listOf(
+        TransferUi(
+            id = 1, name = "app.log", direction = TransferDirection.DOWNLOAD,
+            remotePath = "/home/deploy/app.log", totalBytes = 5_242_880, transferredBytes = 2_097_152,
+            state = TransferState.RUNNING, speedBps = 900_000, etaSeconds = 3,
+        ),
+    )
+
+    private fun save(name: String, capture: () -> Bitmap) {
+        val base = File(System.getProperty("user.dir") ?: ".")
+        val dir = File(base.parentFile ?: base, "docs/screenshots")
+        dir.mkdirs()
+        val bmp = capture()
+        val outFile = File(dir, name)
+        FileOutputStream(outFile).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    }
+
+    @Test
+    fun sftp_list_dark() {
+        rule.setContent {
+            YuySshTheme(darkTheme = true) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SftpContent(state = sampleState(), transfers = sampleTransfers())
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("sftp-list-dark.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
+    }
+
+    @Test
+    fun sftp_selection_dark() {
+        val st = sampleState().copy(
+            selection = setOf("/home/deploy/app.log", "/home/deploy/nginx.conf"),
+        )
+        rule.setContent {
+            YuySshTheme(darkTheme = true) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SftpContent(state = st, transfers = emptyList())
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("sftp-selection-dark.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
+    }
+}

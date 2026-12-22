@@ -79,6 +79,7 @@ fun YuySshApp() {
                     onAdd = { navController.navigate("edit") },
                     onEdit = { id -> navController.navigate("edit?connectionId=$id") },
                     onOpen = { id -> navController.navigate("terminal?connectionId=$id") },
+                    onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
                 )
             }
             composable(
