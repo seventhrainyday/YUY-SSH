@@ -143,7 +143,7 @@ Compose BOM 2026.09.00 · KSP 2.3.16 · Hilt 2.61 · Room 2.8.5 · JDK 21（jvmT
 
 ```bash
 source ~/tools/env.sh            # JAVA_HOME=jdk21, ANDROID_HOME=sdk, PATH...
-cd /opt/data/workspace/pocketssh
+cd pocketssh
 ./gradlew assembleDebug          # → app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # 40 tests, 0 failures
 ```
