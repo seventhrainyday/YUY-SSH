@@ -11,7 +11,13 @@ import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.data.model.ConnectionWithTags
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.ssh.ConnectionConfigFactory
+import com.yuy.ssh.ssh.ConnectionTester
 import com.yuy.ssh.ssh.KeyGen
+import com.yuy.ssh.ssh.SshAuth
+import com.yuy.ssh.ssh.SshConnectConfig
+import com.yuy.ssh.ssh.TestReport
+import com.yuy.ssh.ssh.TestStepResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +66,7 @@ data class ConnectionEditUiState(
 class ConnectionEditViewModel @Inject constructor(
     private val repo: ConnectionRepository,
     private val secretsStore: SecretsStore,
+    private val configFactory: ConnectionConfigFactory,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -68,6 +75,59 @@ class ConnectionEditViewModel @Inject constructor(
         ConnectionEditUiState(id = editId, isEditing = editId != 0L)
     )
     val state: StateFlow<ConnectionEditUiState> = _state.asStateFlow()
+
+    // ---- connection test (phased diagnostics) ----
+    private val _testing = MutableStateFlow(false)
+    val testing: StateFlow<Boolean> = _testing.asStateFlow()
+    private val _testReport = MutableStateFlow<TestReport?>(null)
+    val testReport: StateFlow<TestReport?> = _testReport.asStateFlow()
+
+    fun clearTestReport() {
+        _testReport.value = null
+        _testing.value = false
+    }
+
+    fun testConnection() {
+        val s = _state.value
+        val port = s.port.toIntOrNull()
+        if (s.host.isBlank() || port == null || port !in 1..65535) {
+            _state.update { it.copy(error = "主机或端口无效，无法测试") }
+            return
+        }
+        _testing.value = true
+        _testReport.value = TestReport(emptyList(), false)
+        viewModelScope.launch {
+            val config: SshConnectConfig = if (s.id != 0L && s.secret.isEmpty()) {
+                val saved = repo.getConnection(s.id)?.connection
+                if (saved != null) {
+                    configFactory.build(saved, cols = 80, rows = 24)
+                } else {
+                    formConfig(s, port)
+                }
+            } else {
+                formConfig(s, port)
+            }
+            val report = ConnectionTester.test(
+                config = config,
+                onStep = { step -> _testReport.update { r -> TestReport((r?.steps ?: emptyList()) + step, false) } },
+            )
+            _testReport.value = report
+            _testing.value = false
+        }
+    }
+
+    private fun formConfig(s: ConnectionEditUiState, port: Int): SshConnectConfig = SshConnectConfig(
+        host = s.host.trim(),
+        port = port,
+        username = s.username.trim(),
+        auth = when (s.authType) {
+            AuthType.PASSWORD -> SshAuth.Password(s.secret)
+            AuthType.PRIVATE_KEY -> SshAuth.PrivateKey(s.secret)
+            AuthType.KEYBOARD_INTERACTIVE -> SshAuth.KeyboardInteractive(s.secret)
+            AuthType.NONE -> SshAuth.None
+        },
+        connectTimeoutMs = 8_000,
+    )
 
     init {
         viewModelScope.launch {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +47,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.ssh.KeyGen
+import com.yuy.ssh.ssh.TestStep
+import com.yuy.ssh.ssh.TestReport
+
+private val TAB_TITLES = listOf("基本", "认证", "高级")
 
 @Composable
 fun ConnectionEditScreen(
@@ -53,18 +59,18 @@ fun ConnectionEditScreen(
     viewModel: ConnectionEditViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val testing by viewModel.testing.collectAsStateWithLifecycle()
+    val report by viewModel.testReport.collectAsStateWithLifecycle()
     var showProxyDialog by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(0) }
 
     LaunchedEffect(state.saved, state.deleted) {
         if (state.saved || state.deleted) onDone()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Header
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onDone) {
@@ -83,6 +89,15 @@ fun ConnectionEditScreen(
             TextButton(onClick = { viewModel.save() }) { Text("保存") }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TAB_TITLES.forEachIndexed { i, title ->
+                FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(title) })
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -94,78 +109,12 @@ fun ConnectionEditScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
 
-            if (state.isEditing) {
-                OutlinedButton(
-                    onClick = { onOpenForwards(state.id) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("端口转发规则") }
+            when (tab) {
+                0 -> BasicTab(state, viewModel, testing, report)
+                1 -> AuthTab(state, viewModel)
+                else -> AdvancedTab(state, viewModel, onOpenForwards, onNewProxy = { showProxyDialog = true })
             }
 
-            SectionLabel("基本信息")
-            Field("名称", state.name) { v -> viewModel.update { it.copy(name = v) } }
-            Field("主机 (IPv4 / IPv6 / 域名)", state.host) { v -> viewModel.update { it.copy(host = v) } }
-            Field("端口", state.port) { v -> viewModel.update { it.copy(port = v.filter(Char::isDigit)) } }
-            Field("用户名", state.username) { v -> viewModel.update { it.copy(username = v) } }
-
-            SectionLabel("认证")
-            AuthTypeRow(state.authType) { v -> viewModel.update { it.copy(authType = v) } }
-            SecretField(state) { v -> viewModel.update { it.copy(secret = v) } }
-            if (state.authType == AuthType.PRIVATE_KEY) {
-                KeyGenRow(onGenerate = viewModel::generateKey)
-            }
-
-            SectionLabel("分组与标签")
-            Field("分组", state.groupName) { v -> viewModel.update { it.copy(groupName = v) } }
-            Field("标签（逗号分隔）", state.tagNames) { v -> viewModel.update { it.copy(tagNames = v) } }
-
-            SectionLabel("网络（可选）")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProxyDropdown(state) { id -> viewModel.update { it.copy(proxyId = id) } }
-                OutlinedButton(onClick = { showProxyDialog = true }) { Text("新建代理") }
-            }
-
-            if (state.otherConnections.isNotEmpty()) {
-                Text(
-                    "跳板机（按勾选顺序形成 ProxyJump 链）",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                state.otherConnections.forEach { cw ->
-                    val checked = cw.connection.id in state.jumpIds
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { viewModel.toggleJump(cw.connection.id) },
-                        )
-                        Text(
-                            text = "${cw.connection.name}  (${cw.connection.username}@${cw.connection.host})",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-
-            SectionLabel("登录后自动执行命令")
-            Field("可选，登录后发送", state.postLoginCommand) { v ->
-                viewModel.update { it.copy(postLoginCommand = v) }
-            }
-
-            SectionLabel("备注")
-            Field("商家 / 平台", state.vendor) { v -> viewModel.update { it.copy(vendor = v) } }
-            Field("地区", state.region) { v -> viewModel.update { it.copy(region = v) } }
-            Field("到期日 (yyyy-MM-dd)", state.expireDate) { v -> viewModel.update { it.copy(expireDate = v) } }
-            Field("备注", state.notes) { v -> viewModel.update { it.copy(notes = v) } }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("收藏", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(
-                    checked = state.isFavorite,
-                    onCheckedChange = { v -> viewModel.update { it.copy(isFavorite = v) } },
-                )
-            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -185,6 +134,159 @@ fun ConnectionEditScreen(
             },
         )
     }
+}
+
+@Composable
+private fun BasicTab(
+    state: ConnectionEditUiState,
+    viewModel: ConnectionEditViewModel,
+    testing: Boolean,
+    report: TestReport?,
+) {
+    TestConnectionPanel(
+        testing = testing,
+        report = report,
+        onTest = viewModel::testConnection,
+        onClear = viewModel::clearTestReport,
+    )
+    Field("名称", state.name) { v -> viewModel.update { it.copy(name = v) } }
+    Field("主机 (IPv4 / IPv6 / 域名)", state.host) { v -> viewModel.update { it.copy(host = v) } }
+    Field("端口", state.port) { v -> viewModel.update { it.copy(port = v.filter(Char::isDigit)) } }
+    Field("用户名", state.username) { v -> viewModel.update { it.copy(username = v) } }
+
+    SectionLabel("分组与标签")
+    Field("分组", state.groupName) { v -> viewModel.update { it.copy(groupName = v) } }
+    Field("标签（逗号分隔）", state.tagNames) { v -> viewModel.update { it.copy(tagNames = v) } }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("收藏", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(
+            checked = state.isFavorite,
+            onCheckedChange = { v -> viewModel.update { it.copy(isFavorite = v) } },
+        )
+    }
+}
+
+@Composable
+private fun AuthTab(state: ConnectionEditUiState, viewModel: ConnectionEditViewModel) {
+    SectionLabel("认证方式")
+    AuthTypeRow(state.authType) { v -> viewModel.update { it.copy(authType = v) } }
+    SecretField(state) { v -> viewModel.update { it.copy(secret = v) } }
+    if (state.authType == AuthType.PRIVATE_KEY) {
+        KeyGenRow(onGenerate = viewModel::generateKey)
+    }
+}
+
+@Composable
+private fun AdvancedTab(
+    state: ConnectionEditUiState,
+    viewModel: ConnectionEditViewModel,
+    onOpenForwards: (Long) -> Unit,
+    onNewProxy: () -> Unit,
+) {
+    if (state.isEditing) {
+        OutlinedButton(onClick = { onOpenForwards(state.id) }, modifier = Modifier.fillMaxWidth()) {
+            Text("端口转发规则")
+        }
+    }
+
+    SectionLabel("代理")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProxyDropdown(state) { id -> viewModel.update { it.copy(proxyId = id) } }
+        OutlinedButton(onClick = onNewProxy) { Text("新建代理") }
+    }
+
+    if (state.otherConnections.isNotEmpty()) {
+        SectionLabel("跳板机（按勾选顺序形成 ProxyJump 链）")
+        state.otherConnections.forEach { cw ->
+            val checked = cw.connection.id in state.jumpIds
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = { viewModel.toggleJump(cw.connection.id) },
+                )
+                Text(
+                    text = "${cw.connection.name}  (${cw.connection.username}@${cw.connection.host})",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+
+    SectionLabel("登录后自动执行命令")
+    Field("可选，登录后发送", state.postLoginCommand) { v ->
+        viewModel.update { it.copy(postLoginCommand = v) }
+    }
+
+    SectionLabel("备注与到期")
+    Field("商家 / 平台", state.vendor) { v -> viewModel.update { it.copy(vendor = v) } }
+    Field("地区", state.region) { v -> viewModel.update { it.copy(region = v) } }
+    Field("到期日 (yyyy-MM-dd)", state.expireDate) { v -> viewModel.update { it.copy(expireDate = v) } }
+    Field("备注", state.notes) { v -> viewModel.update { it.copy(notes = v) } }
+}
+
+@Composable
+private fun TestConnectionPanel(
+    testing: Boolean,
+    report: TestReport?,
+    onTest: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onClick = onTest, enabled = !testing) {
+                Text(if (testing) "测试中…" else "测试连接")
+            }
+            if (report != null && !testing) {
+                TextButton(onClick = onClear) { Text("清除") }
+            }
+        }
+        if (report != null || testing) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TestStep.entries.forEach { step ->
+                    val r = report?.step(step)
+                    val mark = when {
+                        r == null -> "○"
+                        r.ok -> "✓"
+                        else -> "✗"
+                    }
+                    val color = when {
+                        r == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                        r.ok -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(mark, color = color, modifier = Modifier.size(18.dp), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stepLabel(step),
+                            modifier = Modifier.padding(start = 6.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = color,
+                        )
+                        r?.detail?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                "  $it",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun stepLabel(step: TestStep): String = when (step) {
+    TestStep.DNS -> "DNS 解析"
+    TestStep.TCP -> "TCP 连通"
+    TestStep.HANDSHAKE -> "SSH 握手"
+    TestStep.HOSTKEY -> "主机指纹"
+    TestStep.AUTH -> "认证"
 }
 
 @Composable
@@ -330,7 +432,7 @@ private fun SecretField(state: ConnectionEditUiState, onChange: (String) -> Unit
         value = state.secret,
         onValueChange = onChange,
         label = { Text(label) },
-        singleLine = true,
+        singleLine = state.authType != AuthType.PRIVATE_KEY,
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { show = !show }) {
