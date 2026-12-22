@@ -15,6 +15,9 @@ interface IdentityDao {
     @Query("SELECT * FROM identities WHERE id = :id")
     suspend fun getById(id: Long): IdentityEntity?
 
+    @Query("SELECT * FROM identities")
+    suspend fun getAll(): List<IdentityEntity>
+
     @Insert
     suspend fun insert(e: IdentityEntity): Long
 

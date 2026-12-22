@@ -1,9 +1,12 @@
 package com.yuy.ssh.backup
 
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.dao.IdentityDao
 import com.yuy.ssh.data.dao.KnownHostDao
+import com.yuy.ssh.data.db.AppDatabase
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.entity.ForwardType
+import com.yuy.ssh.data.entity.IdentityEntity
 import com.yuy.ssh.data.entity.KnownHostEntity
 import com.yuy.ssh.data.entity.PortForwardEntity
 import com.yuy.ssh.data.entity.ProxyEntity
@@ -13,6 +16,7 @@ import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
 import com.yuy.ssh.data.repo.PortForwardRepository
 import com.yuy.ssh.data.repo.SnippetRepository
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,7 +27,13 @@ data class ImportSummary(
     val knownHosts: Int,
     val proxies: Int = 0,
     val portForwards: Int = 0,
+    val identities: Int = 0,
+    /** Non-fatal problems (missing identity, skipped/renamed key, ...). Shown to the user. */
+    val warnings: List<String> = emptyList(),
 )
+
+/** What to do when an imported identity has the same name as an existing one (default: SKIP). */
+enum class IdentityConflict { SKIP, RENAME, OVERWRITE }
 
 /** Encrypted export / import of connections, snippets, known hosts, proxies and port forwards. */
 @Singleton
@@ -32,6 +42,8 @@ class BackupManager @Inject constructor(
     private val snippetRepo: SnippetRepository,
     private val portForwardRepository: PortForwardRepository,
     private val knownHostDao: KnownHostDao,
+    private val identityDao: IdentityDao,
+    private val db: AppDatabase,
     private val secretsStore: SecretsStore,
 ) {
     suspend fun exportEncrypted(passphrase: String): String {
@@ -40,9 +52,15 @@ class BackupManager @Inject constructor(
         return PassphraseCrypto.encrypt(passphrase, json.toByteArray(Charsets.UTF_8))
     }
 
-    suspend fun importEncrypted(passphrase: String, payload: String): ImportSummary {
+    suspend fun importEncrypted(
+        passphrase: String,
+        payload: String,
+        identityConflict: IdentityConflict = IdentityConflict.SKIP,
+    ): ImportSummary {
         val json = String(PassphraseCrypto.decrypt(passphrase, payload.trim()), Charsets.UTF_8)
-        return applyImport(BackupCodec.decode(json))
+        val data = BackupCodec.decode(json)
+        // All-or-nothing: any failure rolls back the whole import.
+        return db.withTransaction { applyImport(data, identityConflict) }
     }
 
     private suspend fun buildBackupData(): BackupData {
@@ -50,6 +68,8 @@ class BackupManager @Inject constructor(
         val idToName = conns.associate { it.connection.id to it.connection.name }
         val groups = connectionRepo.observeGroups().first().associateBy { it.id }
         val proxies = connectionRepo.observeProxies().first().associateBy { it.id }
+        val identities = identityDao.observeAll().first()
+        val idToIdentityName = identities.associate { it.id to it.name }
 
         val bc = conns.map { cw ->
             val c = cw.connection
@@ -70,6 +90,7 @@ class BackupManager @Inject constructor(
                 isFavorite = c.isFavorite,
                 jumps = connectionRepo.getJumpIds(c.id).mapNotNull { idToName[it] },
                 proxyName = proxies[c.proxyId]?.name ?: "",
+                identityName = c.identityId?.let { idToIdentityName[it] } ?: "",
             )
         }
         val snippets = snippetRepo.observeAll().first().map { BackupSnippet(it.category, it.title, it.command) }
@@ -99,16 +120,53 @@ class BackupManager @Inject constructor(
             )
         }
 
+        val backupIdentities = identities.map { i ->
+            BackupIdentity(
+                name = i.name,
+                keyType = i.keyType,
+                publicKey = i.publicKey,
+                fingerprint = i.fingerprint,
+                privateKey = i.secretAlias?.let { secretsStore.get(it) } ?: "",
+                passphrase = i.passphraseAlias?.let { secretsStore.get(it) } ?: "",
+            )
+        }
+
         return BackupData(
             connections = bc,
             snippets = snippets,
             knownHosts = knownHosts,
             proxies = backupProxies,
             portForwards = backupForwards,
+            identities = backupIdentities,
         )
     }
 
-    private suspend fun applyImport(data: BackupData): ImportSummary {
+    private suspend fun applyImport(data: BackupData, conflict: IdentityConflict): ImportSummary {
+        val warnings = mutableListOf<String>()
+
+        // 0) identities (connections reference them by name)
+        val identityNameToId = HashMap<String, Long>()
+        val existingByName = identityDao.getAll().associateBy { it.name }
+        for (bi in data.identities) {
+            val existing = existingByName[bi.name]
+            when {
+                existing == null -> identityNameToId[bi.name] = insertIdentity(bi, bi.name)
+                conflict == IdentityConflict.SKIP -> {
+                    identityNameToId[bi.name] = existing.id
+                    warnings += "密钥「${bi.name}」已存在：已跳过（沿用现有密钥）"
+                }
+                conflict == IdentityConflict.OVERWRITE -> {
+                    overwriteIdentity(existing, bi)
+                    identityNameToId[bi.name] = existing.id
+                }
+                conflict == IdentityConflict.RENAME -> {
+                    val newName = uniqueIdentityName(bi.name, existingByName.keys)
+                    identityNameToId[bi.name] = insertIdentity(bi, newName)
+                    warnings += "密钥「${bi.name}」已存在：已另存为「$newName」"
+                }
+            }
+        }
+
         // 1) proxies first (connections reference them by name)
         val proxyNameToId = HashMap<String, Long>()
         for (p in data.proxies) {
@@ -136,6 +194,15 @@ class BackupManager @Inject constructor(
                 bc.toInput(jumpIds = emptyList(), secret = bc.secret, proxyId = proxyId)
             )
             nameToId[bc.name] = id
+
+            val identityId = bc.identityName.takeIf { it.isNotEmpty() }?.let { identityNameToId[it] }
+            if (identityId != null) {
+                connectionRepo.setConnectionIdentity(id, identityId)
+            } else if (bc.identityName.isNotEmpty()) {
+                warnings += "连接「${bc.name}」引用的密钥「${bc.identityName}」不在备份中：未绑定，可能需要重新选择密钥"
+            } else if (bc.authType == "PRIVATE_KEY" && bc.secret.isEmpty()) {
+                warnings += "连接「${bc.name}」认证方式为私钥但没有可用私钥（备份未包含）：导入后无法认证"
+            }
         }
         // 3) connections (pass 2: resolve jump chain by name)
         for (bc in data.connections) {
@@ -194,7 +261,57 @@ class BackupManager @Inject constructor(
             knownHosts = khCount,
             proxies = proxyNameToId.size,
             portForwards = fwdCount,
+            identities = identityNameToId.size,
+            warnings = warnings,
         )
+    }
+
+    private suspend fun insertIdentity(bi: BackupIdentity, name: String): Long {
+        val privateAlias = bi.privateKey.takeIf { it.isNotEmpty() }
+            ?.let { secretsStore.newAlias().also { a -> secretsStore.put(a, it) } }
+        val passAlias = bi.passphrase.takeIf { it.isNotEmpty() }
+            ?.let { secretsStore.newAlias().also { a -> secretsStore.put(a, it) } }
+        val now = System.currentTimeMillis()
+        return identityDao.insert(
+            IdentityEntity(
+                name = name,
+                keyType = bi.keyType,
+                publicKey = bi.publicKey,
+                fingerprint = bi.fingerprint,
+                secretAlias = privateAlias,
+                passphraseAlias = passAlias,
+                comment = "",
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+    }
+
+    private suspend fun overwriteIdentity(existing: IdentityEntity, bi: BackupIdentity) {
+        val privateAlias = bi.privateKey.takeIf { it.isNotEmpty() }
+            ?.let { secretsStore.newAlias().also { a -> secretsStore.put(a, it) } }
+            ?: existing.secretAlias
+        val passAlias = bi.passphrase.takeIf { it.isNotEmpty() }
+            ?.let { secretsStore.newAlias().also { a -> secretsStore.put(a, it) } }
+        identityDao.update(
+            existing.copy(
+                keyType = bi.keyType,
+                publicKey = bi.publicKey,
+                fingerprint = bi.fingerprint,
+                secretAlias = privateAlias,
+                passphraseAlias = passAlias,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    private fun uniqueIdentityName(base: String, taken: Collection<String>): String {
+        var i = 1
+        while (true) {
+            val candidate = if (i == 1) "$base (导入)" else "$base (导入 $i)"
+            if (candidate !in taken) return candidate
+            i++
+        }
     }
 
     private fun BackupConnection.toInput(jumpIds: List<Long>, secret: String, proxyId: Long?): ConnectionInput =

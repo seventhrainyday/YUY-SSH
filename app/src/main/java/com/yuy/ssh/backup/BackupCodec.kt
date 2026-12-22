@@ -20,9 +20,20 @@ data class BackupConnection(
     val isFavorite: Boolean,
     val jumps: List<String>,
     val proxyName: String,
+    val identityName: String = "",
 )
 
 data class BackupSnippet(val category: String, val title: String, val command: String)
+
+/** A reusable SSH key (identity); private key + passphrase are inside the encrypted envelope. */
+data class BackupIdentity(
+    val name: String,
+    val keyType: String = "",
+    val publicKey: String = "",
+    val fingerprint: String = "",
+    val privateKey: String = "",
+    val passphrase: String = "",
+)
 data class BackupKnownHost(val host: String, val port: Int, val keyType: String, val fingerprint: String)
 data class BackupProxy(val name: String, val type: String, val host: String, val port: Int, val username: String, val password: String)
 data class BackupPortForward(
@@ -36,12 +47,13 @@ data class BackupPortForward(
 )
 
 data class BackupData(
-    val version: Int = 2,
+    val version: Int = 3,
     val connections: List<BackupConnection> = emptyList(),
     val snippets: List<BackupSnippet> = emptyList(),
     val knownHosts: List<BackupKnownHost> = emptyList(),
     val proxies: List<BackupProxy> = emptyList(),
     val portForwards: List<BackupPortForward> = emptyList(),
+    val identities: List<BackupIdentity> = emptyList(),
 )
 
 /** JSON (de)serialization for [BackupData] using android org.json. */
@@ -70,6 +82,7 @@ object BackupCodec {
             o.put("isFavorite", c.isFavorite)
             o.put("jumps", JSONArray(c.jumps))
             o.put("proxyName", c.proxyName)
+            o.put("identityName", c.identityName)
             conns.put(o)
         }
         root.put("connections", conns)
@@ -114,6 +127,17 @@ object BackupCodec {
         }
         root.put("portForwards", forwards)
 
+        val ids = JSONArray()
+        for (i in data.identities) {
+            ids.put(
+                JSONObject()
+                    .put("name", i.name).put("keyType", i.keyType).put("publicKey", i.publicKey)
+                    .put("fingerprint", i.fingerprint).put("privateKey", i.privateKey)
+                    .put("passphrase", i.passphrase)
+            )
+        }
+        root.put("identities", ids)
+
         return root.toString()
     }
 
@@ -141,6 +165,7 @@ object BackupCodec {
                     isFavorite = o.optBoolean("isFavorite", false),
                     jumps = o.optJSONArray("jumps")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
                     proxyName = o.optString("proxyName"),
+                    identityName = o.optString("identityName"),
                 )
             )
         }
@@ -192,6 +217,17 @@ object BackupCodec {
                     destHost = o.optString("destHost"),
                     destPort = o.optInt("destPort", 0),
                     autoStart = o.optBoolean("autoStart", false),
+                )
+            },
+            identities = (0 until (root.optJSONArray("identities")?.length() ?: 0)).map { i ->
+                val o = root.optJSONArray("identities")!!.getJSONObject(i)
+                BackupIdentity(
+                    name = o.optString("name"),
+                    keyType = o.optString("keyType"),
+                    publicKey = o.optString("publicKey"),
+                    fingerprint = o.optString("fingerprint"),
+                    privateKey = o.optString("privateKey"),
+                    passphrase = o.optString("passphrase"),
                 )
             },
         )

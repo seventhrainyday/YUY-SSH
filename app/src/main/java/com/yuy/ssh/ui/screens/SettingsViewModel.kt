@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.backup.BackupManager
+import com.yuy.ssh.backup.IdentityConflict
+import com.yuy.ssh.backup.ImportSummary
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
@@ -105,12 +107,16 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun import(passphrase: String, payload: String) {
+    private val _importSummary = MutableStateFlow<ImportSummary?>(null)
+    val importSummary: StateFlow<ImportSummary?> = _importSummary.asStateFlow()
+    fun clearImportSummary() { _importSummary.value = null }
+
+    fun import(passphrase: String, payload: String, conflict: IdentityConflict = IdentityConflict.SKIP) {
         viewModelScope.launch {
             try {
-                val s = backupManager.importEncrypted(passphrase, payload)
-                _message.value =
-                    "已导入：连接 ${s.connections}、片段 ${s.snippets}、已知主机 ${s.knownHosts}、代理 ${s.proxies}、转发 ${s.portForwards}"
+                val s = backupManager.importEncrypted(passphrase, payload, conflict)
+                _importSummary.value = s
+                _message.value = "已导入 ${s.connections} 连接 / ${s.identities} 密钥"
             } catch (e: Throwable) {
                 _message.value = "导入失败：${e.message ?: e.javaClass.simpleName}"
             }

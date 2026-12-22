@@ -33,6 +33,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.ui.lock.canUseBiometric
+import com.yuy.ssh.backup.IdentityConflict
 import com.yuy.ssh.ui.theme.TerminalThemes
 import com.yuy.ssh.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,7 @@ fun SettingsScreen(
     val biometricEnabled by viewModel.biometricEnabled.collectAsStateWithLifecycle()
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val importSummary by viewModel.importSummary.collectAsStateWithLifecycle()
 
     val ctx = LocalContext.current
     val activity = ctx as? FragmentActivity
@@ -75,6 +77,8 @@ fun SettingsScreen(
     var pendingExportPw by remember { mutableStateOf<String?>(null) }
     var pendingImportPayload by remember { mutableStateOf<String?>(null) }
     var importPassDialog by remember { mutableStateOf(false) }
+    var importConflictDialog by remember { mutableStateOf(false) }
+    var pendingImportPw by remember { mutableStateOf<String?>(null) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -237,10 +241,61 @@ fun SettingsScreen(
             title = "导入配置（输入口令）",
             onDismiss = { importPassDialog = false; pendingImportPayload = null },
             onConfirm = { pw ->
-                pendingImportPayload?.let { viewModel.import(pw, it) }
+                pendingImportPw = pw
                 importPassDialog = false
-                pendingImportPayload = null
+                importConflictDialog = true
             },
+        )
+    }
+    if (importConflictDialog) {
+        OptionDialog(
+            title = "密钥同名冲突",
+            options = listOf(
+                "跳过（推荐，不覆盖）" to IdentityConflict.SKIP,
+                "改名保存" to IdentityConflict.RENAME,
+                "覆盖现有" to IdentityConflict.OVERWRITE,
+            ),
+            selected = IdentityConflict.SKIP,
+            onDismiss = { importConflictDialog = false },
+            onPick = { c ->
+                val pw = pendingImportPw
+                val payload = pendingImportPayload
+                importConflictDialog = false
+                pendingImportPw = null
+                pendingImportPayload = null
+                if (pw != null && payload != null) viewModel.import(pw, payload, c)
+            },
+        )
+    }
+    importSummary?.let { s ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearImportSummary,
+            title = { Text("导入完成") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text("连接：${s.connections}")
+                    Text("片段：${s.snippets}")
+                    Text("已知主机：${s.knownHosts}")
+                    Text("代理：${s.proxies}")
+                    Text("端口转发：${s.portForwards}")
+                    Text("密钥：${s.identities}")
+                    if (s.warnings.isNotEmpty()) {
+                        Text(
+                            "警告（${s.warnings.size}）",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        s.warnings.forEach { w ->
+                            Text("• $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = viewModel::clearImportSummary) { Text("好") } },
         )
     }
     if (sshDialog) {
