@@ -13,8 +13,8 @@ android {
         applicationId = "com.yuy.ssh"
         minSdk = 26
         targetSdk = 37
-        versionCode = 19
-        versionName = "1.5.5"
+        versionCode = 20
+        versionName = "1.6.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -42,7 +42,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

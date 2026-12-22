@@ -35,3 +35,20 @@ All runtime dependencies are permissive (Apache-2.0 / BSD-style / MIT / Bouncy C
 ## androidx.camera (camera-core / camera-camera2 / camera-lifecycle / camera-view 1.4.1) — Apache-2.0
 
 Used for QR scanning (frame analysis).
+
+## com.google.zxing:core:3.5.3 — Apache-2.0
+
+QR generation (export) + decoding from CameraX Y-plane frames (4C).
+
+## androidx.work:work-runtime-ktx:2.10.0 — Apache-2.0
+
+Daily expiry-reminder scheduling (4B).
+
+
+---
+
+## Re-audit (v1.6.0, 4E)
+`./gradlew :app:dependencies --configuration releaseRuntimeClasspath` re-checked: all runtime
+coordinates remain permissive (Apache-2.0 / BSD-style / MIT / BouncyCastle MIT-like). No copyleft
+in the app classpath. New since M2 snapshot: zxing:core (Apache-2.0), androidx.camera:*:1.4.1
+(Apache-2.0), androidx.work (Apache-2.0), androidx.hilt:hilt-navigation-compose (Apache-2.0).

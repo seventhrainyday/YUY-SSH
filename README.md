@@ -6,12 +6,12 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.5.5**（versionCode 19）· 阶段一/二/三已交付 · 阶段四 4A/4B/4C/4D 完成 · 真机截图见 `docs/screenshots/device-*.png`
+**版本 1.6.0**（versionCode 20）· 阶段一/二/三/四（4A 数据安全 · 4B 正确性 · 4C 扫码 · 4D 界面 · 4E CI/R8/文档）完成 · 真机截图见 `docs/screenshots/device-*.png`
 
 ## 功能（已实测/可验证的部分）
 
 - **界面与主题**：深/浅/跟随系统三档主题（`ThemeMode`）、8dp 间距与圆角令牌、`TerminalTheme` 5 套终端配色、字号可调、屏幕常亮
-- **四页导航**：底部 `主机 / 会话 / 工具 / 设置`；会话页列出活跃会话，工具页收拢 片段 / 端口转发（密钥库·已知主机·代理为阶段三占位）
+- **四页导航**：底部 `主机 / 会话 / 工具 / 设置`；会话页列出活跃会话，工具页收拢 片段 / 端口转发 / 密钥库 / 已知主机 / 代理 / 二维码（每项显示数量）
 - **主机列表**：彩色头像（按分组配色）、等宽 `user@host:port`、分组/标签/商家/地区、到期倒计时（临期/过期标红）、
   最近使用、在线状态点 + 延迟、排序（最近/名称/到期）、分组折叠、长按菜单、多选批量检测/删除、骨架屏与空状态
 - **主机详情页**：概览 + 状态检测 + 快捷操作（终端/文件/转发/编辑）+ 连接参数 + 备注
@@ -40,23 +40,24 @@
   错误分类（无 SFTP 子系统 / 权限不足 / 断开 / 超时 / 磁盘满）并给中文提示
 - **安全与备份**：PIN + 指纹应用锁（切后台自动锁）；配置加密导出/导入（PBKDF2 + AES-256-GCM，**备份 v3 含 identities**，含汇总+警告）；ssh_config 导入
 
-## 已知未完成（见 `docs/AUDIT-v1.0.0.md`）
-- 「最近使用」未记录（touchLastUsed 未调用）
-- 「登录后自动执行命令」尚未发送
-- 片段「登录自动执行」未实现
-- 阶段二余下：无（已交付 1.2.0–1.3.0；真机验收待跑）
-- 阶段三余下：无（已交付 1.4.0–1.5.0）
+## 已知未完成 / 限制
+- 真机验收矩阵未跑完（清单见 `docs/DEVICE-ACCEPTANCE.md`；已用 Redroid Android 13 验证过终端/输入法/二维码外的核心流程）
+- 二维码扫码：仅测过 zxing 解码单测，摄像头流程未在真机验证
+- 中文输入法：只实测 Gboard（组合输入模式）；搜狗/百度/讯飞未测
+- 传输队列持久化只跨进程重启；posix-rename 未用（删除+rename 有极短窗口）
+- 备份不含 AppSettings / 片段收藏
+- WebDAV 同步、mosh 不在范围内
 
 ## 截图
-`docs/screenshots/`（Robolectric 渲染的真实 Compose 页面，**非真机**）：
-`sftp-list-dark.png`、`sftp-list-light.png`、`sftp-selection-dark.png`、`tools-dark.png`、`tools-light.png`、
-`hosts-dark.png`、`hosts-light.png`
+`docs/screenshots/`：
+- **真机**（Redroid Android 13 x86_64，720×1280）：`device-{host-detail,edit,terminal,settings,sessions,identities,tools}-{light,dark}.png`、`real-ime-*.png`
+- **Robolectric 渲染（非真机）**：`sftp-list-*.png`、`sftp-selection-dark.png`、`tools-*.png`、`hosts-*.png`
 
 ## 技术栈
 Kotlin 2.4 · Compose Material3 · Hilt · Room · Coroutines ·
 SSH 引擎 `com.github.mwiede:jsch` · 终端模拟器 `termlib`（本地 fork，见 `termlib-fork/`）· BouncyCastle
 
-凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v5（含 `identities` 表；迁移 4→5 已有测试，无破坏性降级回退）。
+凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v6（`identities` 表 + `snippets.autoRun` / `connections.autoRunSnippets`；迁移 4→5、5→6 均有测试，无破坏性降级回退）。
 
 ## 构建
 ```bash

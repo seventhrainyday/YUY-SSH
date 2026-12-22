@@ -1,5 +1,11 @@
 # YUY-SSH — 架构 / 许可证 总报告 + 真机验收清单
 
+> **当前版本：1.6.0（versionCode 20）** · 阶段一（SFTP）→ 阶段二（界面）→ 阶段三（功能）→ 阶段四（可信交付 4A–4E）已完成。
+> 本文件 1–7 节是 v1.0.0 时期写下的架构基线（多数仍成立；Room 已 v6、备份已 v3、新增 identities /
+> camera / work / zxing 等），**最新状态以 README 与 docs/PHASE4*.md、docs/HOTFIX-ime.md 为准**。
+> 真机验收清单见 `docs/DEVICE-ACCEPTANCE.md`。
+
+
 版本：1.0.0（versionCode 3） · 包名 `com.yuy.ssh` · minSdk 26 / targetSdk 37 / compileSdk 37
 APK（release）：29 MB `sha256 5f5abd21…eb15646f` · 单测 40 · 仓库 github.com/seventhrainyday/YUY-SSH
 

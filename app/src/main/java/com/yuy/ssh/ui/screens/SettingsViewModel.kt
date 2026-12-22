@@ -7,7 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.backup.BackupManager
 import com.yuy.ssh.backup.IdentityConflict
 import com.yuy.ssh.backup.ImportSummary
+import com.yuy.ssh.data.dao.IdentityDao
+import com.yuy.ssh.data.dao.KnownHostDao
 import com.yuy.ssh.data.entity.AuthType
+import com.yuy.ssh.data.repo.PortForwardRepository
+import com.yuy.ssh.data.repo.SnippetRepository
+import com.yuy.ssh.diag.DiagLog
+import com.yuy.ssh.diag.Diagnostics
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
 import com.yuy.ssh.data.settings.AppSettings
@@ -20,6 +26,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -34,6 +41,10 @@ class SettingsViewModel @Inject constructor(
     private val connectionRepo: ConnectionRepository,
     private val appSettings: AppSettings,
     private val expiryReminder: ExpiryReminder,
+    private val identityDao: IdentityDao,
+    private val knownHostDao: KnownHostDao,
+    private val snippetRepository: SnippetRepository,
+    private val portForwardRepository: PortForwardRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -124,6 +135,7 @@ class SettingsViewModel @Inject constructor(
                 _importSummary.value = s
                 _message.value = "已导入 ${s.connections} 连接 / ${s.identities} 密钥"
             } catch (e: Throwable) {
+                DiagLog.add("backup", "导入失败: " + e.javaClass.simpleName + ": " + e.message)
                 _message.value = "导入失败：${e.message ?: e.javaClass.simpleName}"
             }
         }
@@ -146,6 +158,38 @@ class SettingsViewModel @Inject constructor(
                 n++
             }
             _message.value = if (hosts.isEmpty()) "未解析到主机（检查 Host/HostName）" else "已导入 $n 台（ssh_config）"
+        }
+    }
+
+    /** Builds a redacted diagnostic bundle and opens the system share sheet. */
+    fun exportDiagnostics() {
+        viewModelScope.launch {
+            val counts = Diagnostics.Counts(
+                connections = runCatching { connectionRepo.observeConnections().first().size }.getOrDefault(0),
+                snippets = runCatching { snippetRepository.observeAll().first().size }.getOrDefault(0),
+                identities = runCatching { identityDao.getAll().size }.getOrDefault(0),
+                knownHosts = runCatching { knownHostDao.observeAll().first().size }.getOrDefault(0),
+                proxies = runCatching { connectionRepo.observeProxies().first().size }.getOrDefault(0),
+                forwards = runCatching { portForwardRepository.getAll().size }.getOrDefault(0),
+            )
+            val text = Diagnostics.build(
+                context = context,
+                counts = counts,
+                theme = appSettings.themeMode.value.name,
+                terminalTheme = appSettings.terminalThemeId.value,
+                terminalFontSp = appSettings.terminalFontSp.value,
+            )
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "YUY-SSH 诊断包")
+                putExtra(android.content.Intent.EXTRA_TEXT, text)
+            }
+            runCatching {
+                context.startActivity(
+                    android.content.Intent.createChooser(send, "分享诊断包")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
         }
     }
 }

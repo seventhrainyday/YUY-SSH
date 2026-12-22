@@ -194,6 +194,7 @@ fun SettingsScreen(
         SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }
         SettingsRow("导入配置（加密）", "从文件导入") { importLauncher.launch(arrayOf("*/*")) }
         SettingsRow("导入 ssh_config", "") { sshDialog = true }
+        SettingsRow("导出诊断包", "脱敏，不含密码/私钥") { viewModel.exportDiagnostics() }
 
         SectionHeader("关于")
         SettingsRow("版本", versionName) {}
