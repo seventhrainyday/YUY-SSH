@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PocketSSH"
 include(":app")
+include(":termlib-fork")

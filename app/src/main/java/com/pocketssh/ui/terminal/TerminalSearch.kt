@@ -28,4 +28,15 @@ object TerminalSearch {
 
     fun countLinesWithMatches(matches: List<TerminalMatch>): Int =
         matches.map { it.lineNumber }.distinct().size
+
+    /**
+     * Delta to pass to scrollBy so that [absLine] (0 = oldest scrollback line) ends up
+     * roughly centered in a viewport of [rows] lines.
+     */
+    fun scrollDeltaFor(scrollbackSize: Int, rows: Int, currentPosition: Int, absLine: Int): Int {
+        if (rows <= 0) return 0
+        val top = (absLine - rows / 2).coerceIn(0, scrollbackSize)
+        val desired = scrollbackSize - top
+        return desired - currentPosition
+    }
 }

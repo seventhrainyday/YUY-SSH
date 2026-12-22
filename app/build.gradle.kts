@@ -73,7 +73,7 @@ dependencies {
     implementation("androidx.hilt:hilt-navigation-compose:1.4.0")
 
     // Terminal emulator: Compose-native, Apache-2.0 (libvterm = MIT)
-    implementation("org.connectbot:termlib:0.3.15")
+    implementation(project(":termlib-fork"))
 
     // SSH protocol engine + crypto (M2): mwiede/jsch = BSD-style, BouncyCastle = MIT-like
     implementation("com.github.mwiede:jsch:2.28.9")

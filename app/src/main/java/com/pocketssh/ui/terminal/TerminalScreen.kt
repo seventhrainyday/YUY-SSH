@@ -43,7 +43,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketssh.data.entity.SnippetEntity
 import com.pocketssh.session.SessionManager
-import org.connectbot.terminal.SelectionController
+import org.connectbot.terminal.TerminalSearchBridge
 import org.connectbot.terminal.Terminal
 @Composable
 fun TerminalScreen(
@@ -58,7 +58,7 @@ fun TerminalScreen(
     val active = sessions.firstOrNull { it.id == activeId }
     var showSnippets by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
-    var selectionController by remember { mutableStateOf<SelectionController?>(null) }
+    var searchBridge by remember { mutableStateOf<TerminalSearchBridge?>(null) }
 
     LaunchedEffect(sessions.isEmpty()) {
         if (sessions.isEmpty()) onBack()
@@ -124,7 +124,7 @@ fun TerminalScreen(
                 backgroundColor = Color(0xFF0B0F14),
                 foregroundColor = Color(0xFFE6EDF3),
                 keyboardEnabled = true,
-                onSelectionControllerAvailable = { selectionController = it },
+                onSearchBridgeAvailable = { searchBridge = it },
             )
 
             val id = activeId
@@ -165,7 +165,7 @@ fun TerminalScreen(
 
     if (showSearch) {
         TerminalSearchDialog(
-            controller = selectionController,
+            bridge = searchBridge,
             onDismiss = { showSearch = false },
         )
     }

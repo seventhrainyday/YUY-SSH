@@ -16,9 +16,10 @@ Audited against the resolved `releaseRuntimeClasspath` and each library's LICENS
 | androidx.biometric:biometric:1.4.0 | App lock (fingerprint) (M7) | Apache-2.0 |
 | androidx.fragment:fragment-ktx:1.9.2 | FragmentActivity for BiometricPrompt (M7) | Apache-2.0 |
 | androidx.lifecycle:lifecycle-process:2.11.1 | ProcessLifecycle for re-lock (M7) | Apache-2.0 |
+| termlib-fork (local fork of org.connectbot:termlib 0.3.15) | Terminal emulator + 搜索桥接 (M10) | Apache-2.0 |
 | **com.github.mwiede:jsch:2.28.9** | **SSH protocol engine (M2)** | **BSD-style** |
 | **org.bouncycastle:bcprov-jdk18on:1.87** | Ed25519 / crypto provider (M2) | **Bouncy Castle Licence (MIT-like)** |
-| **org.connectbot:termlib:0.3.15** | **Terminal emulator, Compose (M2)** | **Apache-2.0** |
+| **org.connectbot:termlib:0.3.15** → 已改为本地 **termlib-fork** (M10) | 终端模拟器 (M2) | **Apache-2.0** |
 | └ **libvterm** (bundled in termlib, JNI) | Terminal core | **MIT** |
 | org.slf4j:slf4j-api | Logging facade (transitive from termlib) | MIT |
 | com.google.code.findbugs:jsr305, com.google.errorprone:error_prone_annotations, com.google.guava:listenablefuture, org.jspecify:jspecify, jakarta.inject, javax.inject | Transitive annotations/util | Apache-2.0 |
