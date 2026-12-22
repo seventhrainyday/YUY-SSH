@@ -6,12 +6,15 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.2.0**（versionCode 5）· 阶段一（SFTP）已交付；**阶段二进行中**（设计系统 + 四页导航已落地）
+**版本 1.2.1**（versionCode 6）· 阶段一（SFTP）已交付；**阶段二进行中**（设计系统 + 四页导航 + 主机列表/详情已落地）
 
 ## 功能（已实测/可验证的部分）
 
 - **界面与主题**：深/浅/跟随系统三档主题（`ThemeMode`）、8dp 间距与圆角令牌、`TerminalTheme` 5 套终端配色、字号可调、屏幕常亮
 - **四页导航**：底部 `主机 / 会话 / 工具 / 设置`；会话页列出活跃会话，工具页收拢 片段 / 端口转发（密钥库·已知主机·代理为阶段三占位）
+- **主机列表**：彩色头像（按分组配色）、等宽 `user@host:port`、分组/标签/商家/地区、到期倒计时（临期/过期标红）、
+  最近使用、在线状态点 + 延迟、排序（最近/名称/到期）、分组折叠、长按菜单、多选批量检测/删除、骨架屏与空状态
+- **主机详情页**：概览 + 状态检测 + 快捷操作（终端/文件/转发/编辑）+ 连接参数 + 备注
 - **连接管理**：增删改查 / 分组 / 标签 / 搜索 / 收藏 / 备注（商家·地区·到期日·登录后命令）
 - **认证**：密码、私钥（Ed25519 / RSA / ECDSA，App 内生成或导入）、keyboard-interactive；
   主机指纹首次确认（TOFU）+ 变更强警告；多级 ProxyJump；SOCKS5 / HTTP 代理
@@ -37,7 +40,8 @@
 
 ## 截图
 `docs/screenshots/`（Robolectric 渲染的真实 Compose 页面，**非真机**）：
-`sftp-list-dark.png`、`sftp-list-light.png`、`sftp-selection-dark.png`、`tools-dark.png`、`tools-light.png`
+`sftp-list-dark.png`、`sftp-list-light.png`、`sftp-selection-dark.png`、`tools-dark.png`、`tools-light.png`、
+`hosts-dark.png`、`hosts-light.png`
 
 ## 技术栈
 Kotlin 2.4 · Compose Material3 · Hilt · Room · Coroutines ·
@@ -57,6 +61,7 @@ release 签名通过环境变量注入（`YUY_KEYSTORE` / `YUY_KS_PASS` / `YUY_K
 ## 文档
 - 阶段一（SFTP）：`docs/PHASE1-sftp.md`
 - 阶段二（设计系统+四页导航）：`docs/PHASE2a-design-system.md`
+- 阶段二（主机列表+详情）：`docs/PHASE2b-hosts.md`
 - v1.0.0 审计 / 差距清单：`docs/AUDIT-v1.0.0.md`
 - 架构 / 许可证 / 真机验收清单：`docs/FINAL-report.md`
 - 许可证审计：`docs/licenses.md`

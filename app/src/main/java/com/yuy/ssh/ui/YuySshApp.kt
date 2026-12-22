@@ -28,6 +28,7 @@ import com.yuy.ssh.R
 import com.yuy.ssh.ui.connections.ConnectionEditScreen
 import com.yuy.ssh.ui.connections.ConnectionsScreen
 import com.yuy.ssh.ui.forwards.PortForwardsScreen
+import com.yuy.ssh.ui.hostdetail.HostDetailScreen
 import com.yuy.ssh.ui.screens.SettingsScreen
 import com.yuy.ssh.ui.sessions.SessionsScreen
 import com.yuy.ssh.ui.sftp.SftpScreen
@@ -87,6 +88,25 @@ fun YuySshApp() {
                     onEdit = { id -> navController.navigate("edit?connectionId=$id") },
                     onOpen = { id -> navController.navigate("terminal?connectionId=$id") },
                     onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
+                    onOpenForwards = { id -> navController.navigate("forwards?connectionId=$id") },
+                    onOpenDetail = { id -> navController.navigate("host?id=$id") },
+                )
+            }
+            composable(
+                route = "host?id={id}",
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                ),
+            ) {
+                HostDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenTerminal = { id -> navController.navigate("terminal?connectionId=$id") },
+                    onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
+                    onOpenForwards = { id -> navController.navigate("forwards?connectionId=$id") },
+                    onEdit = { id -> navController.navigate("edit?connectionId=$id") },
                 )
             }
             composable(

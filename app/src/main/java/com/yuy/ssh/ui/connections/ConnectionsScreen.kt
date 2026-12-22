@@ -1,8 +1,16 @@
 package com.yuy.ssh.ui.connections
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,18 +18,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -29,15 +42,52 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuy.ssh.data.model.ConnectionWithTags
+import com.yuy.ssh.ui.theme.StatusErr
+import com.yuy.ssh.ui.theme.StatusOk
+
+/** Stateless callbacks for the host list (keeps HostsContent screenshot-testable). */
+data class HostsActions(
+    val onAdd: () -> Unit = {},
+    val onQuery: (String) -> Unit = {},
+    val onGroupFilter: (Long?) -> Unit = {},
+    val onToggleFavorites: () -> Unit = {},
+    val onSort: (HostSort) -> Unit = {},
+    val onToggleCollapse: (Long) -> Unit = {},
+    val onToggleFavorite: (ConnectionWithTags) -> Unit = {},
+    val onOpen: (Long) -> Unit = {},
+    val onOpenSftp: (Long) -> Unit = {},
+    val onOpenForwards: (Long) -> Unit = {},
+    val onOpenDetail: (Long) -> Unit = {},
+    val onEdit: (Long) -> Unit = {},
+    val onDelete: (Long) -> Unit = {},
+    val onEnterSelection: (Long) -> Unit = {},
+    val onToggleSelection: (Long) -> Unit = {},
+    val onClearSelection: () -> Unit = {},
+    val onSelectAll: () -> Unit = {},
+    val onProbe: (Long) -> Unit = {},
+    val onProbeSelected: () -> Unit = {},
+    val onDeleteSelected: () -> Unit = {},
+    val onCopy: (String) -> Unit = {},
+    val onClearMessage: () -> Unit = {},
+)
 
 @Composable
 fun ConnectionsScreen(
@@ -45,26 +95,120 @@ fun ConnectionsScreen(
     onEdit: (Long) -> Unit,
     onOpen: (Long) -> Unit,
     onOpenSftp: (Long) -> Unit = {},
+    onOpenForwards: (Long) -> Unit = {},
+    onOpenDetail: (Long) -> Unit = {},
     viewModel: ConnectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
+    var pendingDelete by remember { mutableStateOf<ConnectionWithTags?>(null) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+
+    val actions = HostsActions(
+        onAdd = onAdd,
+        onQuery = viewModel::onQueryChange,
+        onGroupFilter = viewModel::onGroupFilter,
+        onToggleFavorites = viewModel::onToggleFavoritesOnly,
+        onSort = viewModel::setSort,
+        onToggleCollapse = viewModel::toggleGroupCollapsed,
+        onToggleFavorite = viewModel::toggleFavorite,
+        onOpen = { id -> viewModel.onConnectionOpened(id); onOpen(id) },
+        onOpenSftp = onOpenSftp,
+        onOpenForwards = onOpenForwards,
+        onOpenDetail = onOpenDetail,
+        onEdit = onEdit,
+        onDelete = { id -> pendingDelete = state.connections.firstOrNull { it.connection.id == id } },
+        onEnterSelection = viewModel::enterSelection,
+        onToggleSelection = viewModel::toggleSelection,
+        onClearSelection = viewModel::clearSelection,
+        onSelectAll = viewModel::selectAllVisible,
+        onProbe = viewModel::probe,
+        onProbeSelected = viewModel::probeSelected,
+        onDeleteSelected = { confirmDeleteSelected = true },
+        onCopy = { text -> copyText(ctx, text) },
+        onClearMessage = viewModel::clearMessage,
+    )
+
+    HostsContent(state = state, message = message, actions = actions)
+
+    pendingDelete?.let { cw ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除主机") },
+            text = { Text("确定删除「${cw.connection.name.ifBlank { cw.connection.host }}」？其凭据也会删除。") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.delete(cw.connection.id); pendingDelete = null }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
+    if (confirmDeleteSelected) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            title = { Text("批量删除") },
+            text = { Text("确定删除选中的 ${state.selection.size} 台主机？") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteSelected(); confirmDeleteSelected = false }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { Text("取消") } },
+        )
+    }
+}
+
+private fun copyText(ctx: Context, text: String) {
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("host", text))
+}
+
+private sealed interface HostRow {
+    data class Header(val groupId: Long?, val name: String, val count: Int, val collapsed: Boolean) : HostRow
+    data class Host(val cw: ConnectionWithTags) : HostRow
+}
+
+private fun buildRows(state: ConnectionsUiState): List<HostRow> {
+    if (state.connections.isEmpty()) return emptyList()
+    val byGroup = state.connections.groupBy { it.connection.groupId }
+    val orderedIds = state.groups.map { it.id }.filter { byGroup.containsKey(it) } +
+        if (byGroup.containsKey(null)) listOf(null) else emptyList()
+    val rows = mutableListOf<HostRow>()
+    for (gid in orderedIds) {
+        val items = byGroup[gid] ?: continue
+        val name = if (gid == null) "未分组" else state.groups.firstOrNull { it.id == gid }?.name ?: "分组"
+        val collapsed = gid != null && gid in state.collapsedGroups
+        rows += HostRow.Header(gid, name, items.size, collapsed)
+        if (!collapsed) items.forEach { rows += HostRow.Host(it) }
+    }
+    return rows
+}
+
+@Composable
+fun HostsContent(
+    state: ConnectionsUiState,
+    message: String? = null,
+    actions: HostsActions = HostsActions(),
+) {
+    val now = remember { System.currentTimeMillis() }
+    val rows = remember(state.connections, state.groups, state.collapsedGroups) { buildRows(state) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "连接",
+                    text = "主机",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "共 ${state.totalCount} 个",
+                    text = "共 ${state.totalCount} 台",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -72,159 +216,331 @@ fun ConnectionsScreen(
 
             OutlinedTextField(
                 value = state.query,
-                onValueChange = viewModel::onQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                onValueChange = actions.onQuery,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 placeholder = { Text("搜索名称 / 主机 / 标签 / 备注") },
             )
 
             LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
                     FilterChip(
                         selected = state.groupFilterId == null && !state.favoritesOnly,
-                        onClick = {
-                            viewModel.onGroupFilter(null)
-                        },
+                        onClick = { actions.onGroupFilter(null) },
                         label = { Text("全部") },
                     )
                 }
                 item {
                     FilterChip(
                         selected = state.favoritesOnly,
-                        onClick = { viewModel.onToggleFavoritesOnly() },
+                        onClick = actions.onToggleFavorites,
                         label = { Text("收藏") },
                         leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.size(16.dp)) },
                     )
                 }
-                items(state.groups) { group ->
+                items(state.groups, key = { it.id }) { group ->
                     FilterChip(
                         selected = state.groupFilterId == group.id,
-                        onClick = { viewModel.onGroupFilter(group.id) },
+                        onClick = { actions.onGroupFilter(group.id) },
                         label = { Text(group.name) },
                     )
                 }
             }
 
-            if (state.connections.isEmpty()) {
-                Box(
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("排序", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SortChip("最近", state.sort == HostSort.RECENT) { actions.onSort(HostSort.RECENT) }
+                SortChip("名称", state.sort == HostSort.NAME) { actions.onSort(HostSort.NAME) }
+                SortChip("到期", state.sort == HostSort.EXPIRY) { actions.onSort(HostSort.EXPIRY) }
+            }
+
+            if (state.selection.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("已选 ${state.selection.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = actions.onSelectAll) { Text("全选") }
+                    TextButton(onClick = actions.onProbeSelected) { Text("检测在线") }
+                    TextButton(onClick = actions.onDeleteSelected) { Text("删除") }
+                    TextButton(onClick = actions.onClearSelection) { Text("取消") }
+                }
+            }
+
+            message?.let {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = actions.onClearMessage) { Text("知道了") }
+                }
+            }
+
+            when {
+                state.loading -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { items(6) { SkeletonCard() } }
+
+                state.connections.isEmpty() -> Box(
                     modifier = Modifier.fillMaxSize().padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (state.totalCount == 0) "还没有连接。点右下角 + 新建一个。" else "没有匹配的连接。",
+                        text = if (state.totalCount == 0) "还没有主机。点右下角 + 新建第一台。" else "没有匹配的主机。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                LazyColumn(
+
+                else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp,
-                    ),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(state.connections, key = { it.connection.id }) { cw ->
-                        ConnectionCard(
-                            cw = cw,
-                            groupName = state.groups.firstOrNull { it.id == cw.connection.groupId }?.name,
-                            onOpen = {
-                                viewModel.onConnectionOpened(cw.connection.id)
-                                onOpen(cw.connection.id)
-                            },
-                            onEdit = { onEdit(cw.connection.id) },
-                            onToggleFavorite = { viewModel.toggleFavorite(cw) },
-                            onOpenSftp = { onOpenSftp(cw.connection.id) },
-                        )
+                    items(rows, key = { r ->
+                        when (r) {
+                            is HostRow.Header -> "h-${r.groupId}"
+                            is HostRow.Host -> "c-${r.cw.connection.id}"
+                        }
+                    }) { row ->
+                        when (row) {
+                            is HostRow.Header -> GroupHeader(row) {
+                                if (row.groupId != null) actions.onToggleCollapse(row.groupId)
+                            }
+                            is HostRow.Host -> HostCard(
+                                cw = row.cw,
+                                status = state.statuses[row.cw.connection.id],
+                                selecting = state.selection.isNotEmpty(),
+                                selected = row.cw.connection.id in state.selection,
+                                now = now,
+                                actions = actions,
+                                groupName = state.groups.firstOrNull { it.id == row.cw.connection.groupId }?.name,
+                            )
+                        }
                     }
                 }
             }
         }
 
         FloatingActionButton(
-            onClick = onAdd,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp),
+            onClick = actions.onAdd,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "新建连接")
+            Icon(Icons.Filled.Add, contentDescription = "新建主机")
         }
     }
 }
 
 @Composable
-private fun ConnectionCard(
+private fun SortChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+}
+
+@Composable
+private fun GroupHeader(row: HostRow.Header, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = row.groupId != null, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(row.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
+        Text("${row.count}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        if (row.groupId != null) {
+            Icon(
+                imageVector = Icons.Filled.ExpandMore,
+                contentDescription = if (row.collapsed) "展开" else "折叠",
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HostCard(
     cw: ConnectionWithTags,
     groupName: String?,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onOpenSftp: () -> Unit = {},
+    status: HostStatus?,
+    selecting: Boolean,
+    selected: Boolean,
+    now: Long,
+    actions: HostsActions,
 ) {
     val c = cw.connection
+    var menu by remember { mutableStateOf(false) }
     Card(
-        onClick = onOpen,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+        ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = c.name.ifBlank { "(未命名)" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${c.username}@${c.host}:${c.port}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = buildList {
-                    groupName?.let { add(it) }
-                    cw.tags.forEach { add("#${it.name}") }
-                    if (c.vendor.isNotBlank()) add(c.vendor)
-                    if (c.region.isNotBlank()) add(c.region)
-                }.joinToString(" · ")
-                if (meta.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = { if (selecting) actions.onToggleSelection(c.id) else actions.onOpenDetail(c.id) },
+                        onLongClick = { menu = true },
+                    )
+                    .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selecting) {
+                    Checkbox(checked = selected, onCheckedChange = { actions.onToggleSelection(c.id) })
+                }
+                HostAvatar(name = c.name.ifBlank { c.host }, key = groupName ?: "未分组")
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = c.name.ifBlank { "(未命名)" },
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = "${c.username}@${c.host}:${c.port}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = buildList {
+                        groupName?.let { add(it) }
+                        cw.tags.forEach { add("#${it.name}") }
+                        if (c.vendor.isNotBlank()) add(c.vendor)
+                        if (c.region.isNotBlank()) add(c.region)
+                    }.joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val expiry = HostStyle.expiryLabel(c.expireAt, now)
+                    val lastUsed = HostStyle.lastUsedLabel(c.lastUsedAt, now)
+                    if (expiry != null || lastUsed != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (expiry != null) {
+                                val urgent = HostStyle.isExpired(c.expireAt, now) || HostStyle.isExpiringSoon(c.expireAt, now)
+                                Text(
+                                    text = expiry,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (lastUsed != null) Text(" · ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (lastUsed != null) {
+                                Text(lastUsed, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    StatusDot(status)
+                    if (status?.latencyMs != null) {
+                        Text(
+                            "${status.latencyMs}ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!selecting) {
+                    IconButton(onClick = { actions.onToggleFavorite(cw) }) {
+                        Icon(
+                            imageVector = if (c.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = if (c.isFavorite) "取消收藏" else "收藏",
+                            tint = if (c.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    imageVector = if (c.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    contentDescription = if (c.isFavorite) "取消收藏" else "收藏",
-                    tint = if (c.isFavorite) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("连接") }, onClick = { menu = false; actions.onOpen(c.id) })
+                DropdownMenuItem(text = { Text("文件（SFTP）") }, onClick = { menu = false; actions.onOpenSftp(c.id) })
+                DropdownMenuItem(text = { Text("端口转发") }, onClick = { menu = false; actions.onOpenForwards(c.id) })
+                DropdownMenuItem(text = { Text("检测在线") }, onClick = { menu = false; actions.onProbe(c.id) })
+                DropdownMenuItem(
+                    text = { Text("复制地址") },
+                    onClick = { menu = false; actions.onCopy("${c.username}@${c.host}:${c.port}") },
                 )
+                DropdownMenuItem(text = { Text("多选") }, onClick = { menu = false; actions.onEnterSelection(c.id) })
+                DropdownMenuItem(text = { Text("编辑") }, onClick = { menu = false; actions.onEdit(c.id) })
+                DropdownMenuItem(text = { Text("删除") }, onClick = { menu = false; actions.onDelete(c.id) })
             }
-            IconButton(onClick = onOpenSftp) {
-                Icon(Icons.Filled.Folder, contentDescription = "文件（SFTP）")
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Filled.Edit, contentDescription = "编辑")
+        }
+    }
+}
+
+@Composable
+private fun HostAvatar(name: String, key: String) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(HostStyle.avatarColor(key)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = HostStyle.initialOf(name),
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+        )
+    }
+}
+
+@Composable
+private fun StatusDot(status: HostStatus?) {
+    val color = when (status?.online) {
+        true -> StatusOk
+        false -> StatusErr
+        null -> MaterialTheme.colorScheme.outline
+    }
+    Box(
+        modifier = Modifier
+            .size(10.dp)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
+private fun SkeletonCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth(0.5f).height(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(0.7f).height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)))
             }
         }
     }
