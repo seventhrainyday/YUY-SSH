@@ -34,6 +34,8 @@ import com.yuy.ssh.ui.theme.Spacing
 fun ToolsScreen(
     onOpenSnippets: () -> Unit,
     onOpenForwards: () -> Unit,
+    onOpenKnownHosts: () -> Unit = {},
+    onOpenProxies: () -> Unit = {},
 ) {
     var soon by remember { mutableStateOf<String?>(null) }
 
@@ -46,8 +48,8 @@ fun ToolsScreen(
         ToolRow(Icons.Filled.Code, "命令片段", "分类保存、一键发送", onClick = onOpenSnippets)
         ToolRow(Icons.Filled.DeviceHub, "端口转发", "本地 / 远程 / 动态 SOCKS5", onClick = onOpenForwards)
         ToolRow(Icons.Filled.VpnKey, "密钥库", "阶段三 · 待实现", onClick = { soon = "密钥库" })
-        ToolRow(Icons.Filled.VerifiedUser, "已知主机", "阶段三 · 待实现", onClick = { soon = "已知主机" })
-        ToolRow(Icons.Filled.Wifi, "代理", "阶段三 · 待实现", onClick = { soon = "代理" })
+        ToolRow(Icons.Filled.VerifiedUser, "已知主机", "查看 / 删除已信任主机指纹", onClick = onOpenKnownHosts)
+        ToolRow(Icons.Filled.Wifi, "代理", "SOCKS5 / HTTP，连通性测试", onClick = onOpenProxies)
     }
 
     soon?.let { name ->

@@ -51,10 +51,35 @@ class AppLockManager @Inject constructor(@ApplicationContext context: Context) {
     fun unlock() { _locked.value = false }
     fun lock() { if (isEnabled()) _locked.value = true }
 
+    // ---- lock timeout (0 = lock immediately when backgrounded / 60 / 300 seconds) ----
+    fun lockTimeoutSeconds(): Int = prefs.getInt(KEY_LOCK_TIMEOUT, 0)
+    fun setLockTimeoutSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_LOCK_TIMEOUT, seconds).apply()
+    }
+
+    @Volatile private var backgroundAt: Long = 0L
+
+    /** Injectable clock (tests). */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    fun onBackground() {
+        backgroundAt = clock()
+        if (isEnabled() && lockTimeoutSeconds() == 0) _locked.value = true
+    }
+
+    fun onForeground() {
+        if (!isEnabled() || _locked.value) return
+        val timeout = lockTimeoutSeconds()
+        if (timeout <= 0) return
+        val bg = backgroundAt
+        if (bg == 0L || clock() - bg >= timeout * 1000L) _locked.value = true
+    }
+
     private companion object {
         const val KEY_ENABLED = "enabled"
         const val KEY_BIOMETRIC = "biometric"
         const val KEY_PIN_SALT = "pin_salt"
         const val KEY_PIN_HASH = "pin_hash"
+        const val KEY_LOCK_TIMEOUT = "lock_timeout_seconds"
     }
 }

@@ -48,6 +48,9 @@ fun SettingsScreen(
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
+    val lockTimeoutSeconds by viewModel.lockTimeoutSeconds.collectAsStateWithLifecycle()
+    val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
+    val clearClipboardOnBg by viewModel.clearClipboardOnBg.collectAsStateWithLifecycle()
     val lockEnabled by viewModel.lockEnabled.collectAsStateWithLifecycle()
     val biometricEnabled by viewModel.biometricEnabled.collectAsStateWithLifecycle()
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
@@ -62,6 +65,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
 
     var themeDialog by remember { mutableStateOf(false) }
+    var lockTimeoutDialog by remember { mutableStateOf(false) }
     var termThemeDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
     var pendingEnable by remember { mutableStateOf(false) }
@@ -144,6 +148,9 @@ fun SettingsScreen(
             )
         }
         SettingsRow(if (hasPin) "修改 PIN" else "设置 PIN", "") { pendingEnable = false; pinDialog = true }
+        SettingsRow("锁定时长", lockTimeoutLabel(lockTimeoutSeconds)) { lockTimeoutDialog = true }
+        SettingsSwitch("防止截屏", secureScreen) { viewModel.setSecureScreen(it) }
+        SettingsSwitch("切后台清空剪贴板", clearClipboardOnBg) { viewModel.setClearClipboardOnBg(it) }
 
         SectionHeader("数据")
         SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }
@@ -162,6 +169,15 @@ fun SettingsScreen(
         }
     }
 
+    if (lockTimeoutDialog) {
+        OptionDialog(
+            title = "锁定时长",
+            options = listOf("立即" to 0, "1 分钟" to 60, "5 分钟" to 300),
+            selected = lockTimeoutSeconds,
+            onDismiss = { lockTimeoutDialog = false },
+            onPick = { viewModel.setLockTimeout(it); lockTimeoutDialog = false },
+        )
+    }
     if (themeDialog) {
         OptionDialog(
             title = "主题模式",
@@ -219,6 +235,13 @@ fun SettingsScreen(
             onConfirm = { text -> viewModel.importSshConfig(text); sshDialog = false },
         )
     }
+}
+
+private fun lockTimeoutLabel(s: Int): String = when (s) {
+    0 -> "立即"
+    60 -> "1 分钟"
+    300 -> "5 分钟"
+    else -> "$s 秒"
 }
 
 private fun themeLabel(mode: ThemeMode): String = when (mode) {

@@ -1,8 +1,10 @@
 package com.yuy.ssh
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +30,14 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by appSettings.themeMode.collectAsStateWithLifecycle()
+            val secureScreen by appSettings.secureScreen.collectAsStateWithLifecycle()
+            LaunchedEffect(secureScreen) {
+                if (secureScreen) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
             YuySshTheme(themeMode = themeMode) {
                 val locked by appLockManager.locked.collectAsStateWithLifecycle()
                 if (locked) {

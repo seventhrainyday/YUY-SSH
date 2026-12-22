@@ -67,6 +67,21 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
     private fun parseOrder(s: String?): List<String> =
         s?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
+    // ---- security extras ----
+    private val _secureScreen = MutableStateFlow(prefs.getBoolean(K_SECURE, false))
+    val secureScreen: StateFlow<Boolean> = _secureScreen.asStateFlow()
+    fun setSecureScreen(v: Boolean) {
+        _secureScreen.value = v
+        prefs.edit().putBoolean(K_SECURE, v).apply()
+    }
+
+    private val _clearClipboardOnBackground = MutableStateFlow(prefs.getBoolean(K_CLEAR_CLIP, false))
+    val clearClipboardOnBackground: StateFlow<Boolean> = _clearClipboardOnBackground.asStateFlow()
+    fun setClearClipboardOnBackground(v: Boolean) {
+        _clearClipboardOnBackground.value = v
+        prefs.edit().putBoolean(K_CLEAR_CLIP, v).apply()
+    }
+
     private companion object {
         const val K_THEME = "theme_mode"
         const val K_TERM_THEME = "terminal_theme"
@@ -75,5 +90,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         const val K_KB2 = "keyboard_two_rows"
         const val K_HAPTIC = "haptics"
         const val K_KB_ORDER = "keyboard_key_order"
+        const val K_SECURE = "secure_screen"
+        const val K_CLEAR_CLIP = "clear_clipboard_bg"
     }
 }

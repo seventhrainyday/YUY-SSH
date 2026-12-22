@@ -46,6 +46,17 @@ class SettingsViewModel @Inject constructor(
     fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
     fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
 
+    val lockTimeoutSeconds = MutableStateFlow(appLockManager.lockTimeoutSeconds())
+    fun setLockTimeout(sec: Int) {
+        appLockManager.setLockTimeoutSeconds(sec)
+        lockTimeoutSeconds.value = sec
+    }
+
+    val secureScreen = appSettings.secureScreen
+    val clearClipboardOnBg = appSettings.clearClipboardOnBackground
+    fun setSecureScreen(v: Boolean) = appSettings.setSecureScreen(v)
+    fun setClearClipboardOnBg(v: Boolean) = appSettings.setClearClipboardOnBackground(v)
+
     val lockEnabled = MutableStateFlow(appLockManager.isEnabled())
     val biometricEnabled = MutableStateFlow(appLockManager.isBiometricEnabled())
     val hasPin = MutableStateFlow(appLockManager.hasPin())
