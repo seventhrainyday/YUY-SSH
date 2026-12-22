@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,7 +49,11 @@ import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.model.ConnectionWithTags
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.ssh.ConnectionConfigFactory
+import com.yuy.ssh.ssh.HostKeyVerifier
 import com.yuy.ssh.ssh.HostProbe
+import com.yuy.ssh.ssh.HostStats
+import com.yuy.ssh.ssh.JschEngine
 import com.yuy.ssh.ui.connections.HostStatus
 import com.yuy.ssh.ui.connections.HostStyle
 import com.yuy.ssh.ui.theme.StatusErr
@@ -60,7 +65,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class HostDetailUi(val cw: ConnectionWithTags, val groupName: String?)
@@ -68,6 +75,7 @@ data class HostDetailUi(val cw: ConnectionWithTags, val groupName: String?)
 @HiltViewModel
 class HostDetailViewModel @Inject constructor(
     private val repo: ConnectionRepository,
+    private val configFactory: ConnectionConfigFactory,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val id: Long = savedStateHandle.get<Long>("id") ?: 0L
@@ -95,6 +103,38 @@ class HostDetailViewModel @Inject constructor(
         val cw = host.value?.cw ?: return
         viewModelScope.launch { repo.setFavorite(cw.connection.id, !cw.connection.isFavorite) }
     }
+
+    // ---- host status collection via a dedicated exec channel (does not touch terminals) ----
+    private val _stats = MutableStateFlow<HostStats?>(null)
+    val stats: StateFlow<HostStats?> = _stats.asStateFlow()
+    private val _statsLoading = MutableStateFlow(false)
+    val statsLoading: StateFlow<Boolean> = _statsLoading.asStateFlow()
+    private val _statsError = MutableStateFlow<String?>(null)
+    val statsError: StateFlow<String?> = _statsError.asStateFlow()
+
+    fun collectStats() {
+        val c = host.value?.cw?.connection ?: return
+        if (_statsLoading.value) return
+        _statsLoading.value = true
+        _statsError.value = null
+        viewModelScope.launch {
+            try {
+                val config = configFactory.build(c)
+                val out = withContext(Dispatchers.IO) {
+                    JschEngine().exec(config, HostKeyVerifier { true }, HostStats.COMMAND, timeoutMs = 8_000)
+                }
+                if (out.isBlank()) {
+                    _statsError.value = "未采集到数据"
+                } else {
+                    _stats.value = HostStats.parse(out)
+                }
+            } catch (e: Throwable) {
+                _statsError.value = e.message ?: e.javaClass.simpleName
+            } finally {
+                _statsLoading.value = false
+            }
+        }
+    }
 }
 
 @Composable
@@ -108,6 +148,9 @@ fun HostDetailScreen(
 ) {
     val host by viewModel.host.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val statsLoading by viewModel.statsLoading.collectAsStateWithLifecycle()
+    val statsError by viewModel.statsError.collectAsStateWithLifecycle()
     HostDetailContent(
         host = host,
         status = status,
@@ -118,6 +161,10 @@ fun HostDetailScreen(
         onEdit = onEdit,
         onProbe = viewModel::probe,
         onToggleFavorite = viewModel::toggleFavorite,
+        stats = stats,
+        statsLoading = statsLoading,
+        statsError = statsError,
+        onCollectStats = viewModel::collectStats,
     )
 }
 
@@ -132,6 +179,11 @@ fun HostDetailContent(
     onEdit: (Long) -> Unit,
     onProbe: () -> Unit,
     onToggleFavorite: () -> Unit,
+    stats: HostStats? = null,
+    statsLoading: Boolean = false,
+    statsError: String? = null,
+    onCollectStats: () -> Unit = {},
+    statsEnabled: Boolean = true,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -258,6 +310,20 @@ fun HostDetailContent(
                 QuickAction(Icons.Filled.Edit, "编辑", Modifier.weight(1f)) { onEdit(c.id) }
             }
 
+            // ---- host status (exec) ----
+            if (statsEnabled) {
+                StatsCard(
+                    name = c.name.ifBlank { c.host },
+                    user = c.username,
+                    host = c.host,
+                    port = c.port,
+                    stats = stats,
+                    loading = statsLoading,
+                    error = statsError,
+                    onCollect = onCollectStats,
+                )
+            }
+
             // ---- connection params ----
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -307,4 +373,55 @@ private fun authLabel(a: AuthType): String = when (a) {
     AuthType.PRIVATE_KEY -> "私钥"
     AuthType.KEYBOARD_INTERACTIVE -> "键盘交互"
     AuthType.NONE -> "无"
+}
+
+@Composable
+private fun StatsCard(
+    name: String,
+    user: String,
+    host: String,
+    port: Int,
+    stats: HostStats?,
+    loading: Boolean,
+    error: String?,
+    onCollect: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("主机状态", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (stats != null) {
+                    TextButton(onClick = {
+                        val md = HostStats.toMarkdown(name, user, host, port, stats)
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("host-report", md))
+                    }) { Text("复制报告") }
+                }
+                TextButton(onClick = onCollect, enabled = !loading) { Text(if (loading) "采集中…" else "采集状态") }
+            }
+            if (error != null) {
+                Text("采集失败：$error", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            val s = stats
+            if (s != null) {
+                StatRow("操作系统", s.os.ifBlank { "—" })
+                StatRow("CPU", s.cpuModel.ifBlank { "—" } + (s.cpuCores?.let { "（$it 核）" } ?: ""))
+                StatRow("负载", s.loadAvg.ifBlank { "—" })
+                StatRow("内存", HostStats.humanKb(s.memUsedKb) + " / " + HostStats.humanKb(s.memTotalKb))
+                StatRow("磁盘 /", HostStats.humanKb(s.diskUsedKb) + " / " + HostStats.humanKb(s.diskTotalKb))
+                StatRow("运行时长", s.uptimeSeconds?.let { HostStats.formatUptime(it) } ?: "—")
+            } else if (!loading && error == null) {
+                Text("点「采集状态」通过独立 exec 通道读取 OS/CPU/内存/磁盘/负载", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(label, modifier = Modifier.width(88.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+    }
 }

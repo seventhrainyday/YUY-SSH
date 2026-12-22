@@ -1,6 +1,7 @@
 package com.yuy.ssh.ssh
 
 import com.jcraft.jsch.ChannelDirectTCPIP
+import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.HostKey
@@ -273,6 +274,64 @@ class JschEngine {
         } catch (e: Throwable) {
             for (s in sessions.asReversed()) runCatching { s.disconnect() }
             throw e
+        }
+    }
+
+    /**
+     * Runs a single [command] on a short-lived, dedicated SSH connection (independent of any
+     * terminal/shell session) via an `exec` channel, returning stdout (bounded).
+     */
+    fun exec(
+        config: SshConnectConfig,
+        verifier: HostKeyVerifier,
+        command: String,
+        timeoutMs: Int = 8_000,
+        maxBytes: Int = 256 * 1024,
+    ): String {
+        SshCrypto.ensureProvider()
+        val jsch = JSch()
+        val sessions = mutableListOf<Session>()
+        var previous: Session? = null
+        try {
+            for (hop in config.jumpChain) {
+                val s = connectLevel(
+                    jsch, hop.host, hop.port, hop.username, hop.auth,
+                    if (previous == null) hop.proxy else null, previous, verifier, config,
+                )
+                sessions.add(s)
+                previous = s
+            }
+            val session = connectLevel(
+                jsch, config.host, config.port, config.username, config.auth,
+                if (previous == null) config.proxy else null, previous, verifier, config,
+            )
+            sessions.add(session)
+
+            val channel = session.openChannel("exec") as ChannelExec
+            channel.setCommand(command)
+            val stdout = channel.inputStream
+            channel.connect(timeoutMs)
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            val deadline = System.currentTimeMillis() + timeoutMs
+            try {
+                while (true) {
+                    val avail = stdout.available()
+                    if (avail > 0) {
+                        val n = stdout.read(buf, 0, minOf(buf.size, avail))
+                        if (n > 0 && out.size() < maxBytes) out.write(buf, 0, minOf(n, maxBytes - out.size()))
+                        continue
+                    }
+                    if (channel.isClosed) break
+                    if (System.currentTimeMillis() > deadline) break
+                    Thread.sleep(20)
+                }
+            } finally {
+                runCatching { channel.disconnect() }
+            }
+            return out.toString("UTF-8")
+        } finally {
+            for (s in sessions.asReversed()) runCatching { s.disconnect() }
         }
     }
 

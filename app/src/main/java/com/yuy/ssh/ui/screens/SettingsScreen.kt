@@ -51,6 +51,7 @@ fun SettingsScreen(
     val lockTimeoutSeconds by viewModel.lockTimeoutSeconds.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
     val clearClipboardOnBg by viewModel.clearClipboardOnBg.collectAsStateWithLifecycle()
+    val expiryReminderEnabled by viewModel.expiryReminderEnabled.collectAsStateWithLifecycle()
     val lockEnabled by viewModel.lockEnabled.collectAsStateWithLifecycle()
     val biometricEnabled by viewModel.biometricEnabled.collectAsStateWithLifecycle()
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
@@ -74,6 +75,10 @@ fun SettingsScreen(
     var pendingExportPw by remember { mutableStateOf<String?>(null) }
     var pendingImportPayload by remember { mutableStateOf<String?>(null) }
     var importPassDialog by remember { mutableStateOf(false) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) viewModel.setExpiryReminder(true) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -151,6 +156,15 @@ fun SettingsScreen(
         SettingsRow("锁定时长", lockTimeoutLabel(lockTimeoutSeconds)) { lockTimeoutDialog = true }
         SettingsSwitch("防止截屏", secureScreen) { viewModel.setSecureScreen(it) }
         SettingsSwitch("切后台清空剪贴板", clearClipboardOnBg) { viewModel.setClearClipboardOnBg(it) }
+        SettingsSwitch("到期提醒（提前 7 天）", expiryReminderEnabled) { want ->
+            if (want && android.os.Build.VERSION.SDK_INT >= 33 &&
+                androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.setExpiryReminder(want)
+            }
+        }
 
         SectionHeader("数据")
         SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }

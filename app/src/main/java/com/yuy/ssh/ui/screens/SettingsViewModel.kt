@@ -10,6 +10,7 @@ import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
 import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.lock.AppLockManager
+import com.yuy.ssh.notify.ExpiryReminder
 import com.yuy.ssh.sshconfig.SshConfigParser
 import com.yuy.ssh.ui.theme.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +30,7 @@ class SettingsViewModel @Inject constructor(
     private val backupManager: BackupManager,
     private val connectionRepo: ConnectionRepository,
     private val appSettings: AppSettings,
+    private val expiryReminder: ExpiryReminder,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -50,6 +52,12 @@ class SettingsViewModel @Inject constructor(
     fun setLockTimeout(sec: Int) {
         appLockManager.setLockTimeoutSeconds(sec)
         lockTimeoutSeconds.value = sec
+    }
+
+    val expiryReminderEnabled = appSettings.expiryReminderEnabled
+    fun setExpiryReminder(v: Boolean) {
+        appSettings.setExpiryReminderEnabled(v)
+        if (v) viewModelScope.launch { runCatching { expiryReminder.checkAndNotify() } }
     }
 
     val secureScreen = appSettings.secureScreen

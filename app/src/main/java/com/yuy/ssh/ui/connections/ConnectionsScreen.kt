@@ -166,6 +166,7 @@ fun ConnectionsScreen(
                         onEdit = actions.onEdit,
                         onProbe = { actions.onProbe(cw.connection.id) },
                         onToggleFavorite = { actions.onToggleFavorite(cw) },
+                        statsEnabled = false,
                     )
                 }
             }

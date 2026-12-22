@@ -75,6 +75,13 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         prefs.edit().putBoolean(K_SECURE, v).apply()
     }
 
+    private val _expiryReminderEnabled = MutableStateFlow(prefs.getBoolean(K_EXPIRY_REMINDER, false))
+    val expiryReminderEnabled: StateFlow<Boolean> = _expiryReminderEnabled.asStateFlow()
+    fun setExpiryReminderEnabled(v: Boolean) {
+        _expiryReminderEnabled.value = v
+        prefs.edit().putBoolean(K_EXPIRY_REMINDER, v).apply()
+    }
+
     private val _clearClipboardOnBackground = MutableStateFlow(prefs.getBoolean(K_CLEAR_CLIP, false))
     val clearClipboardOnBackground: StateFlow<Boolean> = _clearClipboardOnBackground.asStateFlow()
     fun setClearClipboardOnBackground(v: Boolean) {
@@ -92,5 +99,6 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         const val K_KB_ORDER = "keyboard_key_order"
         const val K_SECURE = "secure_screen"
         const val K_CLEAR_CLIP = "clear_clipboard_bg"
+        const val K_EXPIRY_REMINDER = "expiry_reminder"
     }
 }

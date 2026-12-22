@@ -10,6 +10,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.lock.AppLockManager
+import com.yuy.ssh.notify.ExpiryReminder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -21,6 +26,9 @@ class YuySshApp : Application() {
 
     @Inject
     lateinit var appSettings: AppSettings
+
+    @Inject
+    lateinit var expiryReminder: ExpiryReminder
 
     override fun onCreate() {
         super.onCreate()
@@ -35,6 +43,10 @@ class YuySshApp : Application() {
                 if (appSettings.clearClipboardOnBackground.value) clearClipboard()
             }
         })
+        // Check host expiry reminders once per app start (opt-in).
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { expiryReminder.checkAndNotify() }
+        }
     }
 
     private fun clearClipboard() {
