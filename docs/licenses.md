@@ -13,6 +13,9 @@ Audited against the resolved `releaseRuntimeClasspath` and each library's LICENS
 | Kotlin stdlib (org.jetbrains.kotlin:*) | Language runtime | Apache-2.0 |
 | kotlinx.coroutines / kotlinx.serialization | Async / serialization | Apache-2.0 |
 | androidx.room + androidx.sqlite | Local persistence (M1) | Apache-2.0 |
+| androidx.biometric:biometric:1.4.0 | App lock (fingerprint) (M7) | Apache-2.0 |
+| androidx.fragment:fragment-ktx:1.9.2 | FragmentActivity for BiometricPrompt (M7) | Apache-2.0 |
+| androidx.lifecycle:lifecycle-process:2.11.1 | ProcessLifecycle for re-lock (M7) | Apache-2.0 |
 | **com.github.mwiede:jsch:2.28.9** | **SSH protocol engine (M2)** | **BSD-style** |
 | **org.bouncycastle:bcprov-jdk18on:1.87** | Ed25519 / crypto provider (M2) | **Bouncy Castle Licence (MIT-like)** |
 | **org.connectbot:termlib:0.3.15** | **Terminal emulator, Compose (M2)** | **Apache-2.0** |
