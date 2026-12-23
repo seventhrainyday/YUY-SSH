@@ -53,6 +53,7 @@ class SftpTransferManager @Inject constructor(
         val remotePath: String,
         val uri: Uri,
         var total: Long,
+        val onFinished: ((TransferState) -> Unit)? = null,
     ) {
         @Volatile var transferred: Long = 0
         @Volatile var state: TransferState = TransferState.QUEUED
@@ -154,20 +155,30 @@ class SftpTransferManager @Inject constructor(
         private const val KEY_QUEUE = "queue"
     }
 
-    fun enqueueUpload(connectionId: Long, remotePath: String, uri: Uri) {
+    fun enqueueUpload(
+        connectionId: Long,
+        remotePath: String,
+        uri: Uri,
+        onFinished: ((TransferState) -> Unit)? = null,
+    ) {
         val (name, size) = queryMeta(uri)
         val t = synchronized(lock) {
-            Task(nextId++, connectionId, name, TransferDirection.UPLOAD, remotePath, uri, size)
+            Task(nextId++, connectionId, name, TransferDirection.UPLOAD, remotePath, uri, size, onFinished)
                 .also { tasks[it.id] = it }
         }
         publish()
         queue.trySend(t.id)
     }
 
-    fun enqueueDownload(connectionId: Long, remotePath: String, uri: Uri) {
+    fun enqueueDownload(
+        connectionId: Long,
+        remotePath: String,
+        uri: Uri,
+        onFinished: ((TransferState) -> Unit)? = null,
+    ) {
         val name = remotePath.substringAfterLast('/').ifEmpty { "download" }
         val t = synchronized(lock) {
-            Task(nextId++, connectionId, name, TransferDirection.DOWNLOAD, remotePath, uri, -1)
+            Task(nextId++, connectionId, name, TransferDirection.DOWNLOAD, remotePath, uri, -1, onFinished)
                 .also { tasks[it.id] = it }
         }
         publish()
@@ -326,6 +337,8 @@ class SftpTransferManager @Inject constructor(
             publish()
         } finally {
             session?.let { sftpManager.release(t.connectionId) }
+            // 6D: 完成回调（用于「移动」在传输成功后删源）；异常不外抛
+            runCatching { t.onFinished?.invoke(t.state) }
         }
     }
 }

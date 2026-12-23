@@ -41,6 +41,14 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- 6D.3: 小部件片段「执行」→ 选主机并执行，结果发通知 -->
+        <activity
+            android:name=".widget.WidgetRunActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="执行片段"
+            android:theme="@style/Theme.YUYSSH" />
+
         <service
             android:name=".service.TransferService"
             android:exported="false"

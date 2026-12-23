@@ -143,4 +143,29 @@ class SftpScreenshotTest {
         rule.waitForIdle()
         save("sftp-dual-dark.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
     }
+
+    @Test
+    fun sftp_dual_pane_with_local_pane_dark() {
+        // 6D.1: 右栏切到本机（SAF 目录）
+        val local = LocalPane(
+            treeUri = "content://com.android.externalstorage.documents/tree/primary%3ADownload",
+            dirUri = "content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload",
+            dirName = "Download",
+            entries = listOf(
+                LocalEntry("backup", "content://x/backup", isDir = true, size = 0, modifiedAt = 1_733_000_000_000),
+                LocalEntry("notes.txt", "content://x/notes.txt", isDir = false, size = 1024, modifiedAt = 1_733_000_000_000),
+            ),
+            selection = setOf("content://x/notes.txt"),
+        )
+        val st = sampleState().copy(dual = true, localMode = true, local = local)
+        rule.setContent {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SftpDualContent(state = st)
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("sftp-dual-local-dark.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
+    }
 }

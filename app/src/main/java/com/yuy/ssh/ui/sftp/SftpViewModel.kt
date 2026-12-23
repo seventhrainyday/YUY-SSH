@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.session.SftpManager
 import com.yuy.ssh.session.SftpTransferManager
+import com.yuy.ssh.session.TransferState
 import com.yuy.ssh.ssh.SftpEntry
 import com.yuy.ssh.ssh.SftpException
 import com.yuy.ssh.ssh.SftpSession
@@ -46,6 +47,17 @@ data class SftpPane(
     val error: String? = null,
 )
 
+/** 6D.1：SAF 本地栏状态。 */
+data class LocalPane(
+    val treeUri: String? = null,
+    val dirUri: String = "",
+    val dirName: String = "",
+    val entries: List<LocalEntry> = emptyList(),
+    val loading: Boolean = false,
+    val selection: Set<String> = emptySet(),
+    val error: String? = null,
+)
+
 data class SftpUiState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
@@ -69,6 +81,9 @@ data class SftpUiState(
     val second: SftpPane = SftpPane(),
     /** 双栏复制/移动进行中的提示（null = 空闲）。 */
     val busy: String? = null,
+    /** 6D.1：右栏切到本机（SAF 目录）。 */
+    val localMode: Boolean = false,
+    val local: LocalPane = LocalPane(),
 )
 
 @HiltViewModel
@@ -83,6 +98,7 @@ class SftpViewModel @Inject constructor(
     private var session: SftpSession? = null
     private var all: List<SftpEntry> = emptyList()
     private var secondAll: List<SftpEntry> = emptyList()
+    private val localStack = ArrayDeque<Pair<String, String>>()
 
     private val _state = MutableStateFlow(SftpUiState())
     val state: StateFlow<SftpUiState> = _state.asStateFlow()
@@ -341,7 +357,7 @@ class SftpViewModel @Inject constructor(
             for (e in picked) {
                 if (e.isDir) { skippedDirs++; continue }
                 var finalName = e.name
-                if (finalName in dstNames) finalName = uniqueName(finalName, dstNames)
+                if (finalName in dstNames) finalName = SftpFormat.uniqueName(finalName, dstNames)
                 try {
                     withContext(Dispatchers.IO) {
                         val buf = ByteArrayOutputStream()
@@ -381,15 +397,146 @@ class SftpViewModel @Inject constructor(
         }
     }
 
-    private fun uniqueName(name: String, taken: Set<String>): String {
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        var i = 1
-        while (true) {
-            val cand = "$base ($i)$ext"
-            if (cand !in taken) return cand
-            i++
+    // ---- 6D.1 本地栏（SAF）：本地 ↔ 远端 复制/移动，复用传输队列 ----
+    private fun loadLocal(dirUri: String, dirName: String) {
+        viewModelScope.launch {
+            val treeStr = _state.value.local.treeUri
+            if (treeStr == null) return@launch
+            _state.update { it.copy(local = it.local.copy(loading = true, error = null, dirUri = dirUri, dirName = dirName)) }
+            try {
+                val list = withContext(Dispatchers.IO) {
+                    LocalBrowser.list(appContext.contentResolver, Uri.parse(treeStr), Uri.parse(dirUri))
+                }
+                _state.update { it.copy(local = it.local.copy(loading = false, entries = list, selection = emptySet())) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(local = it.local.copy(loading = false, error = errText(e))) }
+            }
+        }
+    }
+
+    fun setLocalTree(uri: Uri) {
+        val root = LocalBrowser.rootDocUri(uri)
+        val name = runCatching { LocalBrowser.displayName(appContext.contentResolver, root) }.getOrNull().orEmpty().ifBlank { "本机" }
+        localStack.clear()
+        localStack.addLast(root.toString() to name)
+        _state.update {
+            it.copy(localMode = true, local = LocalPane(treeUri = uri.toString(), dirUri = root.toString(), dirName = name))
+        }
+        loadLocal(root.toString(), name)
+    }
+
+    fun setLocalMode(local: Boolean) = _state.update { it.copy(localMode = local) }
+    fun localRefresh() = loadLocal(_state.value.local.dirUri, _state.value.local.dirName)
+
+    fun localNavigate(e: LocalEntry) {
+        if (!e.isDir) return
+        localStack.addLast(e.uri to e.name)
+        loadLocal(e.uri, e.name)
+    }
+
+    fun localUp() {
+        if (localStack.size <= 1) return
+        localStack.removeLast()
+        val (u, n) = localStack.last()
+        loadLocal(u, n)
+    }
+
+    fun localToggleSelect(uri: String) {
+        _state.update {
+            val sel = if (uri in it.local.selection) it.local.selection - uri else it.local.selection + uri
+            it.copy(local = it.local.copy(selection = sel))
+        }
+    }
+    fun localSelectAll() = _state.update { it.copy(local = it.local.copy(selection = it.local.entries.map { e -> e.uri }.toSet())) }
+    fun localClearSelection() = _state.update { it.copy(local = it.local.copy(selection = emptySet())) }
+
+    /** 本机选中文件 → 远端左栏当前目录（上传走传输队列；移动 = 上传成功后删本机文档）。 */
+    fun transferLocalToRemote(move: Boolean) {
+        val st = _state.value
+        if (st.local.treeUri == null) { _state.update { it.copy(error = "先选择本机目录") }; return }
+        val picked = st.local.entries.filter { it.uri in st.local.selection }
+        if (picked.isEmpty()) return
+        val files = picked.filter { !it.isDir }
+        val dirs = picked.size - files.size
+        val remoteDir = st.path
+        val taken = all.map { it.name }.toMutableSet()
+        var queued = 0
+        for (f in files) {
+            var finalName = f.name
+            if (finalName in taken) finalName = SftpFormat.uniqueName(finalName, taken)
+            taken += finalName
+            val dest = SftpFormat.joinPath(remoteDir, finalName)
+            val localUri = Uri.parse(f.uri)
+            transferManager.enqueueUpload(connectionId, dest, localUri) { result ->
+                if (result == TransferState.DONE) {
+                    if (move) LocalBrowser.delete(appContext.contentResolver, localUri)
+                    viewModelScope.launch {
+                        if (_state.value.path == remoteDir) loadDir(remoteDir)
+                        if (_state.value.localMode) localRefresh()
+                    }
+                }
+            }
+            queued++
+        }
+        _state.update {
+            it.copy(
+                local = it.local.copy(selection = emptySet()),
+                message = buildString {
+                    append(if (move) "已加入移动队列 $queued 个文件（上传后删本机） → $remoteDir" else "已加入上传队列 $queued 个文件 → $remoteDir")
+                    if (dirs > 0) append("（跳过 $dirs 个目录）")
+                },
+            )
+        }
+    }
+
+    /** 远端左栏选中文件 → 本机当前目录（在 SAF 目录里建文档后走下载队列；移动 = 下载成功后删远端）。 */
+    fun transferRemoteToLocal(move: Boolean) {
+        val st = _state.value
+        val local = st.local
+        val tree = local.treeUri?.let { Uri.parse(it) } ?: run { _state.update { it.copy(error = "先选择本机目录") }; return }
+        val dirUri = Uri.parse(local.dirUri)
+        val selectedEntries = all.filter { it.path in st.selection }
+        val files = selectedEntries.filter { !it.isDir }
+        val dirs = selectedEntries.size - files.size
+        if (files.isEmpty() && dirs == 0) return
+        val remoteDir = st.path
+        val localDirName = local.dirName
+        viewModelScope.launch {
+            val taken = local.entries.map { it.name }.toMutableSet()
+            var queued = 0
+            var failed = 0
+            for (e in files) {
+                var finalName = e.name
+                if (finalName in taken) finalName = SftpFormat.uniqueName(finalName, taken)
+                taken += finalName
+                val doc = withContext(Dispatchers.IO) {
+                    LocalBrowser.createDocument(appContext.contentResolver, tree, dirUri, finalName)
+                }
+                if (doc == null) { failed++; continue }
+                transferManager.enqueueDownload(connectionId, e.path, doc) { result ->
+                    if (result == TransferState.DONE) {
+                        viewModelScope.launch {
+                            if (move) {
+                                val s = session
+                                if (s != null) withContext(Dispatchers.IO) { runCatching { s.delete(e.path) } }
+                                if (_state.value.path == remoteDir) loadDir(remoteDir)
+                            }
+                            if (_state.value.localMode) localRefresh()
+                        }
+                    }
+                }
+                queued++
+            }
+            _state.update {
+                it.copy(
+                    selection = emptySet(),
+                    message = buildString {
+                        append(if (move) "已加入移动队列 $queued 个文件（下载后删远端） → 本机 $localDirName" else "已加入下载队列 $queued 个文件 → 本机 $localDirName")
+                        if (dirs > 0) append("（跳过 $dirs 个目录）")
+                        if (failed > 0) append("；$failed 个创建失败")
+                    },
+                )
+            }
         }
     }
 

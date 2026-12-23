@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -48,6 +49,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -110,6 +113,17 @@ data class SftpActions(
     val secondSelectAll: () -> Unit = {},
     val secondClearSelection: () -> Unit = {},
     val transferToOther: (fromSecond: Boolean, move: Boolean) -> Unit = { _, _ -> },
+    // 6D.1 本地栏（SAF）
+    val pickLocalTree: () -> Unit = {},
+    val setLocalMode: (Boolean) -> Unit = {},
+    val localNavigate: (LocalEntry) -> Unit = {},
+    val localUp: () -> Unit = {},
+    val localRefresh: () -> Unit = {},
+    val localToggleSelect: (String) -> Unit = {},
+    val localSelectAll: () -> Unit = {},
+    val localClearSelection: () -> Unit = {},
+    val transferLocalToRemote: (move: Boolean) -> Unit = {},
+    val transferRemoteToLocal: (move: Boolean) -> Unit = {},
 )
 
 @Composable
@@ -150,6 +164,17 @@ fun SftpScreen(
             viewModel.enqueueDownload(e, uri)
         }
         pendingDownloadEntry = null
+    }
+    val localTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            viewModel.setLocalTree(uri)
+        }
     }
     val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -214,6 +239,16 @@ fun SftpScreen(
         secondSelectAll = viewModel::secondSelectAll,
         secondClearSelection = viewModel::secondClearSelection,
         transferToOther = viewModel::transferSelected,
+        pickLocalTree = { localTreeLauncher.launch(null) },
+        setLocalMode = viewModel::setLocalMode,
+        localNavigate = viewModel::localNavigate,
+        localUp = viewModel::localUp,
+        localRefresh = viewModel::localRefresh,
+        localToggleSelect = viewModel::localToggleSelect,
+        localSelectAll = viewModel::localSelectAll,
+        localClearSelection = viewModel::localClearSelection,
+        transferLocalToRemote = viewModel::transferLocalToRemote,
+        transferRemoteToLocal = viewModel::transferRemoteToLocal,
     )
 
     if (state.dual) {
@@ -651,23 +686,57 @@ private fun DetailDialog(entry: SftpEntry, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun EditorDialog(
+internal fun EditorDialog(
     edit: SftpEdit,
     onChange: (String) -> Unit,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
+    initialHighlight: Boolean? = null,
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
+    val lang = remember(edit.path) { CodeHighlight.langFor(edit.path.substringAfterLast('/')) }
+    val tooLarge = CodeHighlight.isTooLarge(edit.content)
+    var highlightOn by remember(edit.path) { mutableStateOf(initialHighlight ?: (lang != null)) }
+    val effective = lang != null && highlightOn && !tooLarge
+    val spans = remember(edit.content, effective, lang) {
+        if (effective) CodeHighlight.spans(edit.content, lang!!) else emptyList()
+    }
+    val cs = MaterialTheme.colorScheme
+    val colors = remember(cs.primary, cs.tertiary, cs.onSurfaceVariant, cs.secondary) {
+        HighlightColors(keyword = cs.primary, string = cs.tertiary, comment = cs.onSurfaceVariant, number = cs.secondary, key = cs.primary)
+    }
+    val transformation = remember(spans, colors) { HighlightTransformation(spans, colors) }
     AlertDialog(
         onDismissRequest = { if (edit.modified) confirmDiscard = true else onDiscard() },
         title = { Text(edit.path.substringAfterLast('/') + (if (edit.modified) " *" else "")) },
         text = {
-            OutlinedTextField(
-                value = edit.content,
-                onValueChange = onChange,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp),
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            )
+            Column {
+                if (lang != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (tooLarge) "语法高亮已关闭（大文件 > 500KB）" else "语法高亮 · ${lang.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!tooLarge) {
+                            Text(if (highlightOn) "开" else "关", style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.width(4.dp))
+                            Switch(checked = highlightOn, onCheckedChange = { highlightOn = it })
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = edit.content,
+                    onValueChange = onChange,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    visualTransformation = if (effective) transformation else VisualTransformation.None,
+                )
+            }
         },
         confirmButton = { TextButton(onClick = onSave) { Text("保存") } },
         dismissButton = { TextButton(onClick = { if (edit.modified) confirmDiscard = true else onDiscard() }) { Text("取消") } },
@@ -743,6 +812,8 @@ fun SftpDualContent(
             IconButton(onClick = actions.refresh) { Icon(Icons.Filled.Refresh, contentDescription = "刷新") }
             TextButton(onClick = actions.toggleDual) { Text("单栏") }
         }
+        var showTasks by remember { mutableStateOf(false) }
+        TransferBar(transfers = transfers, onOpen = { showTasks = true })
         state.error?.let { msg ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -777,25 +848,54 @@ fun SftpDualContent(
                 onToggleSelect = actions.toggleSelect,
                 onSelectAll = actions.selectAll,
                 onClearSelection = actions.clearSelection,
-                onCopy = { actions.transferToOther(false, false) },
-                onMove = { actions.transferToOther(false, true) },
+                onCopy = { if (state.localMode) actions.transferRemoteToLocal(false) else actions.transferToOther(false, false) },
+                onMove = { if (state.localMode) actions.transferRemoteToLocal(true) else actions.transferToOther(false, true) },
+                copyLabel = if (state.localMode) "复制到本机→" else "复制→",
+                moveLabel = if (state.localMode) "移动到本机→" else "移动→",
                 modifier = Modifier.weight(1f),
             )
             Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-            DualPane(
-                path = state.second.path,
-                entries = state.second.entries,
-                selection = state.second.selection,
-                loading = state.second.loading,
-                onUp = actions.secondUp,
-                onRefresh = actions.secondRefresh,
-                onOpen = actions.secondOpen,
-                onToggleSelect = actions.secondToggleSelect,
-                onSelectAll = actions.secondSelectAll,
-                onClearSelection = actions.secondClearSelection,
-                onCopy = { actions.transferToOther(true, false) },
-                onMove = { actions.transferToOther(true, true) },
-                modifier = Modifier.weight(1f),
+            if (state.localMode) {
+                LocalDualPane(
+                    local = state.local,
+                    onPick = actions.pickLocalTree,
+                    onUp = actions.localUp,
+                    onRefresh = actions.localRefresh,
+                    onOpenDir = actions.localNavigate,
+                    onToggleSelect = actions.localToggleSelect,
+                    onSelectAll = actions.localSelectAll,
+                    onClearSelection = actions.localClearSelection,
+                    onCopy = { actions.transferLocalToRemote(false) },
+                    onMove = { actions.transferLocalToRemote(true) },
+                    onBackToRemote = { actions.setLocalMode(false) },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                DualPane(
+                    path = state.second.path,
+                    entries = state.second.entries,
+                    selection = state.second.selection,
+                    loading = state.second.loading,
+                    onUp = actions.secondUp,
+                    onRefresh = actions.secondRefresh,
+                    onOpen = actions.secondOpen,
+                    onToggleSelect = actions.secondToggleSelect,
+                    onSelectAll = actions.secondSelectAll,
+                    onClearSelection = actions.secondClearSelection,
+                    onCopy = { actions.transferToOther(true, false) },
+                    onMove = { actions.transferToOther(true, true) },
+                    extraLabel = "本机",
+                    onExtra = { if (state.local.treeUri == null) actions.pickLocalTree() else actions.setLocalMode(true) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (showTasks) {
+            TransferListDialog(
+                transfers = transfers,
+                onDismiss = { showTasks = false },
+                onRetry = actions.retryTransfer,
+                onCancel = actions.cancelTransfer,
             )
         }
     }
@@ -820,6 +920,10 @@ private fun DualPane(
     onCopy: () -> Unit,
     onMove: () -> Unit,
     modifier: Modifier = Modifier,
+    copyLabel: String = "复制→",
+    moveLabel: String = "移动→",
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxHeight()) {
         Row(
@@ -835,6 +939,11 @@ private fun DualPane(
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.weight(1f),
             )
+            if (extraLabel != null && onExtra != null) {
+                TextButton(onClick = onExtra, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text(extraLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            }
             IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Filled.Refresh, contentDescription = "刷新", modifier = Modifier.size(18.dp))
             }
@@ -846,8 +955,8 @@ private fun DualPane(
                 TextButton(onClick = onClearSelection, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("取消", style = MaterialTheme.typography.labelSmall) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onCopy, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("复制→", style = MaterialTheme.typography.labelSmall) }
-                TextButton(onClick = onMove, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("移动→", style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onCopy, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(copyLabel, style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onMove, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(moveLabel, style = MaterialTheme.typography.labelSmall) }
             }
         }
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -869,6 +978,122 @@ private fun DualPane(
                     onClick = { onOpen(e) },
                     onLongClick = { onToggleSelect(e.path) },
                 )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6D.1 本地栏（SAF）：本机目录浏览 + 与远端左栏互传
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun LocalDualPane(
+    local: LocalPane,
+    onPick: () -> Unit,
+    onUp: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenDir: (LocalEntry) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onBackToRemote: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxHeight()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onUp, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("↑") }
+            Text(
+                shortPath(local.dirName.ifBlank { "未选择" }, 12),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onBackToRemote, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text("远端", style = MaterialTheme.typography.labelSmall)
+            }
+            IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Filled.Refresh, contentDescription = "刷新本机", modifier = Modifier.size(18.dp))
+            }
+        }
+        if (local.treeUri == null) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("未选择本机目录", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onPick) { Text("选择本机目录…") }
+            }
+            return@Column
+        }
+        if (local.selection.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("已选 ${local.selection.size}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("全选", style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onClearSelection, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("取消", style = MaterialTheme.typography.labelSmall) }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCopy, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("复制→", style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onMove, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("移动→", style = MaterialTheme.typography.labelSmall) }
+            }
+        }
+        if (local.loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        local.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(8.dp))
+        }
+        if (local.entries.isEmpty() && !local.loading) {
+            Text(
+                "（空目录）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            items(local.entries, key = { it.uri }) { e ->
+                val selected = e.uri in local.selection
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        if (e.isDir) onOpenDir(e) else onToggleSelect(e.uri)
+                    }.padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onToggleSelect(e.uri) },
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Icon(
+                        if (e.isDir) Icons.Filled.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            e.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (!e.isDir) {
+                            Text(
+                                SftpFormat.humanSize(e.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

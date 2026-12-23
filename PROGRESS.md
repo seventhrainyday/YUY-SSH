@@ -2,7 +2,7 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.12.0 / versionCode 42**（阶段六 6D：SFTP 双栏 + 小部件片段 + 性能对比。1.11.0 / 41：6C。1.10.0 / versionCode 40：阶段六 6B：WebDAV 同步 + 6A 三个遗留。1.9.1 / 39：6A 第二批。1.9.0 / 38：6A 认证中心。1.8.2 / 37：阴影令牌。1.8.0 / 35：收尾轮 —— Trime 三步复查通过；多输入法矩阵（LatinIME/Trime/百度 已测项、搜狗未测）；六类连接 Debian/跳板/SOCKS5/NAT ✓、HTTP ⚠、Alpine/IPv6 未测；版本 1.8.0 + tag。1.7.5：终端页沉浸化 + 设置页密度 —— 顶栏合并 48dp 一条（返回/状态点+主机名/会话下拉/菜单/收起）、终端区边距 6dp/4dp 圆角 16dp、contentPadding 8dp、键盘栏按键 36dp + 4dp 内边距（单行常按键，搜索移入菜单，溢出横向滚动+右缘渐隐）、默认字号 12→9sp（竖屏 47→60 列）、双指捏合调字号并持久化、全屏模式（菜单→全屏，悬浮钮/顶边上滑退出）；设置：全局底部留白按 Scaffold 实际底栏高 +12dp（原 72dp+24dp 固定值）、行高 64→50dp、分组/标题间距收紧、浅色玻璃卡透明度 0.60→0.42 + 主色 22% 描边。1.7.4：5D 桌面小部件（Glance）—— 显示收藏/最近 5 台主机（名称 + user@host:port + 绿点），点主机直达其终端（复用 AppShortcuts.EXTRA_HOST_ID → PendingNav.openTerminalId）；设置页「关于」→「添加主屏幕小部件」一键 requestPinAppWidget；用 Hilt EntryPoint 读 ConnectionDao.topHostsForWidget；MainActivity.onStart 里 updateAll 刷新。1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.4 已打 GitHub release（Latest）。
+- 版本：**1.12.1 / versionCode 43**（6D 补完：本地栏 SAF + 语法高亮 + 小部件片段动作；已发 GitHub Release v1.12.1。1.12.0 / 42：6D：SFTP 双栏 + 小部件片段 + 性能对比。1.11.0 / 41：6C。1.10.0 / versionCode 40：阶段六 6B：WebDAV 同步 + 6A 三个遗留。1.9.1 / 39：6A 第二批。1.9.0 / 38：6A 认证中心。1.8.2 / 37：阴影令牌。1.8.0 / 35：收尾轮 —— Trime 三步复查通过；多输入法矩阵（LatinIME/Trime/百度 已测项、搜狗未测）；六类连接 Debian/跳板/SOCKS5/NAT ✓、HTTP ⚠、Alpine/IPv6 未测；版本 1.8.0 + tag。1.7.5：终端页沉浸化 + 设置页密度 —— 顶栏合并 48dp 一条（返回/状态点+主机名/会话下拉/菜单/收起）、终端区边距 6dp/4dp 圆角 16dp、contentPadding 8dp、键盘栏按键 36dp + 4dp 内边距（单行常按键，搜索移入菜单，溢出横向滚动+右缘渐隐）、默认字号 12→9sp（竖屏 47→60 列）、双指捏合调字号并持久化、全屏模式（菜单→全屏，悬浮钮/顶边上滑退出）；设置：全局底部留白按 Scaffold 实际底栏高 +12dp（原 72dp+24dp 固定值）、行高 64→50dp、分组/标题间距收紧、浅色玻璃卡透明度 0.60→0.42 + 主色 22% 描边。1.7.4：5D 桌面小部件（Glance）—— 显示收藏/最近 5 台主机（名称 + user@host:port + 绿点），点主机直达其终端（复用 AppShortcuts.EXTRA_HOST_ID → PendingNav.openTerminalId）；设置页「关于」→「添加主屏幕小部件」一键 requestPinAppWidget；用 Hilt EntryPoint 读 ConnectionDao.topHostsForWidget；MainActivity.onStart 里 updateAll 刷新。1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.4 已打 GitHub release（Latest）。
 - 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
 - GitHub release：**`v1.7.4` 已发布（Latest）**（5 个 ABI APK + notes `/opt/data/workspace/release_notes_v1.7.4.md`，累计 1.7.2–1.7.4）；v1.7.1、v1.7.0 也在。1.7.2/1.7.3 未单独发 release（并入 1.7.4 notes）。
 - 测试基线：**181 tests / 0 failed**（1.8.0 仅文档/版本号，无新单测）（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
@@ -54,7 +54,7 @@
 - 六类连接：见 §14 表。
 - 遗留（仍未做）：Alpine、IPv6-only、HTTP 代理流量确认、搜狗输入法、真机（物理机）验收、捏合/顶边上滑。
 
-## 阶段六（6A、6B、6C、6D 完成；mosh 未做；1.12.0 / code 42）
+## 阶段六（6A、6B、6C、6D 完成；mosh 未做；1.12.1 / code 43）
 - 6A 已做：认证中心四类（身份/密钥/证书/密码）+ 主机选身份 + 连接按身份解析（DB v7，MIGRATION_6_7，测试 184/0，截图 1.9.0-6a-*）。
 - 6A 第二批（1.9.1）：备份含认证数据（v4）+ 主机页证书到期徽标 + 连接测试用身份 + 私钥导出 PIN/警告 + 分享公钥。
 - **6A 三个遗留（1.10.0 已补）**：
@@ -145,3 +145,12 @@
 - 性能：`PerfBenchmarkTest`（`PERF|` 行）+ `docs/PHASE6D-perf.md`：PBKDF2 64KB 119/118ms、合并 300 主机 7ms、BackupCodec 1/2ms、SFTP 排序 5000 项 2ms、真实 sshd `/usr/bin` 42ms、1MB 上/下 4ms。
 - 测试：220 / 0（见 §20.5；ForwardIntegrationTest 全量下偶发超时，单跑 --rerun-tasks 2/2 通过，soTimeout 5s→15s）。
 - release 1.12.0 五 ABI 签名校验 + Redroid 1.11.0→1.12.0 覆盖安装通过。
+
+### 6D 补完（1.12.1 / code 43）
+- 本地栏（SAF）：`LocalBrowser`（DocumentsContract 树/文档 URI：list/displayName/createDocument/delete）；`SftpViewModel` LocalPane + localMode + local*/transferLocalToRemote/transferRemoteToLocal；
+  `SftpTransferManager` 增加 onFinished 回调（移动成功后删源）；`SftpFormat.uniqueName` 共用命名规则；UI `LocalDualPane` + 右栏「本机/远端」切换 + TransferBar 复用。
+  Redroid：SAF 选 /sdcard/Download/ylocal；l1 复制→远端、l2 移动→远端（本机删除）、r1 复制到本机、r2 移动到本机（远端删除）、再次复制 l1 得 `l1 (1).txt`；截图 `1.12.1-local-*`、`-remote-*`。
+- 高亮：`CodeHighlight`（shell/yaml/json/conf 词法）+ `HighlightTransformation` + EditorDialog 开关/大文件 >500KB 自动关；单测 10；Redroid app.yaml 截图 `1.12.1-yaml-highlight.png`。
+- 小部件：`WidgetRunActivity`（选主机 → JschEngine.exec → `SnippetResultNotifier` 通知；请求 POST_NOTIFICATIONS）、片段行「复制/执行」、`widgetRowCounts` 限行；
+  修正 §20.3 结论：pin 确认框其实能弹，之前是被自动化 dump 把 MainActivity 拉回前台顶掉；修 Glance 两个坑（Column ≤10 子元素、Responsive 退档 → Exact）；Redroid 桌面 3x2 显示片段，执行 uptime 通知、复制 Toast 均实测。
+- 测试 238 / 0；release 5 ABI 签名校验 + 1.12.0→1.12.1 覆盖安装；GitHub Release v1.12.1（5 APK + notes）。

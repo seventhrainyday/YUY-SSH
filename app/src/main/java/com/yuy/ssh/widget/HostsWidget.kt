@@ -54,14 +54,9 @@ interface HostsWidgetEntryPoint {
 
 class HostsGlanceWidget : GlanceAppWidget() {
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(170.dp, 110.dp),
-            DpSize(280.dp, 110.dp),
-            DpSize(280.dp, 220.dp),
-            DpSize(280.dp, 300.dp),
-        )
-    )
+    // 用实际尺寸（Exact）：Responsive 列表里没有 3x2(≈242x219dp) 这个档，Glance 会退到 170x110dp，
+    // 导致按高度裁掉片段区。Exact 直接拿到真实尺寸。
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val hosts = loadHosts(context)
@@ -91,6 +86,26 @@ class HostsGlanceWidget : GlanceAppWidget() {
 
 class HostsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HostsGlanceWidget()
+}
+
+/**
+ * 6D：小部件行数（Glance 的 Column 最多 10 个子元素，超了会被截断 → 片段区消失；且不能滚动）。
+ * 子元素数 = 标题 + 空行 + hostRows + (片段区 3 个固定元素 + snippetRows)。
+ * 所以有片段时 hostRows + snippetRows ≤ 5。
+ */
+internal fun widgetRowCounts(heightDp: Float, hasSnippets: Boolean): Pair<Int, Int> {
+    val hostRows = when {
+        !hasSnippets -> if (heightDp < 150f) 2 else 5
+        heightDp >= 300f -> 2
+        else -> 1
+    }
+    val snippetRows = when {
+        !hasSnippets || heightDp < 120f -> 0
+        heightDp >= 300f -> 3
+        heightDp >= 180f -> 2
+        else -> 1
+    }
+    return hostRows to snippetRows
 }
 
 /** 6D：小部件显示哪些片段——收藏优先；没有收藏时取列表前 [max] 条。 */
@@ -130,21 +145,19 @@ private fun copySnippetIntent(context: Context, s: SnippetEntity): Intent =
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 
+/** 6D.3：点「执行」→ 选主机 Activity（选完用 exec 通道跑并通知结果）。 */
+private fun runSnippetIntent(context: Context, s: SnippetEntity): Intent =
+    Intent(context, WidgetRunActivity::class.java).apply {
+        putExtra(WidgetRunActivity.EXTRA_COMMAND, s.command)
+        putExtra(WidgetRunActivity.EXTRA_TITLE, s.title)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+
 @androidx.compose.runtime.Composable
 private fun HostsWidgetContent(hosts: List<ConnectionEntity>, snippets: List<SnippetEntity> = emptyList()) {
     val ctx = LocalContext.current
     val size = LocalSize.current
-    val hostRows = when {
-        size.height < 150.dp -> 2
-        snippets.isNotEmpty() && size.height < 300.dp -> 3
-        else -> 5
-    }
-    val snippetRows = when {
-        snippets.isEmpty() -> 0
-        size.height >= 260.dp -> 3
-        size.height >= 180.dp -> 2
-        else -> 0
-    }
+    val (hostRows, snippetRows) = widgetRowCounts(size.height.value, snippets.isNotEmpty())
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -202,24 +215,20 @@ private fun HostsWidgetContent(hosts: List<ConnectionEntity>, snippets: List<Sni
         if (snippetRows > 0) {
             Spacer(GlanceModifier.height(6.dp))
             Text(
-                "片段 · 点击复制",
+                "片段 · 复制 / 执行到主机",
                 style = TextStyle(color = ColorProvider(Color(0xFF7AD6C3)), fontSize = 11.sp),
             )
             Spacer(GlanceModifier.height(2.dp))
             snippets.take(snippetRows).forEach { s ->
                 Row(
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .padding(vertical = 3.dp)
-                        .clickable(actionStartActivity(copySnippetIntent(ctx, s))),
+                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "⌘",
-                        style = TextStyle(color = ColorProvider(Color(0xFF9AA6AD)), fontSize = 12.sp),
-                    )
+                    Text("⌘", style = TextStyle(color = ColorProvider(Color(0xFF9AA6AD)), fontSize = 12.sp))
                     Spacer(GlanceModifier.width(6.dp))
-                    Column(GlanceModifier.fillMaxWidth()) {
+                    Column(
+                        modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(copySnippetIntent(ctx, s))),
+                    ) {
                         Text(
                             s.title,
                             maxLines = 1,
@@ -235,6 +244,18 @@ private fun HostsWidgetContent(hosts: List<ConnectionEntity>, snippets: List<Sni
                             style = TextStyle(color = ColorProvider(Color(0xFF8A969D)), fontSize = 10.sp),
                         )
                     }
+                    Text(
+                        "复制",
+                        modifier = GlanceModifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            .clickable(actionStartActivity(copySnippetIntent(ctx, s))),
+                        style = TextStyle(color = ColorProvider(Color(0xFF7AD6C3)), fontSize = 11.sp),
+                    )
+                    Text(
+                        "执行",
+                        modifier = GlanceModifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            .clickable(actionStartActivity(runSnippetIntent(ctx, s))),
+                        style = TextStyle(color = ColorProvider(Color(0xFFFFC66B)), fontSize = 11.sp),
+                    )
                 }
             }
         }

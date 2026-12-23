@@ -480,3 +480,60 @@ BackupCodec 300 主机 1/2 ms；SFTP 过滤排序 5000 项 2 ms；真实 sshd `/
 - Redroid 冷启动（release 1.12.0，`am force-stop` 后 `am start -W`，两次）：`TotalTime` = **1662 ms / 1750 ms**（软件渲染，仅记录，无历史基线可比）。
 - 最终 1.12.0（21:39 构建，含 `shortPath`）装机后复验：主机 7 台 / 同步状态保留；`agent-real` → 文件（SFTP）→ 双栏 → 复制新建的 `zdual-src/fs3.txt` → 提示 `已复制 1 个文件 → /opt/data/zdual-dst`，
   两栏路径显示 `…/data/zdual-src`、`…/data/zdual-dst`，宿主机 `ls` 见 zdual-dst/fs3.txt 22B ✓（`1.12.0-6d-dual-final.png`）。
+
+
+## 21. 阶段六 6D 补完（1.12.1 / code 43）：双栏本地栏（SAF）+ 语法高亮 + 小部件片段动作 + v1.12.1 发布
+
+### 21.1 SFTP 双栏的本地栏（SAF 目录，本地 ↔ 远端，复用传输队列）
+
+实现：
+- `ui/sftp/LocalBrowser.kt`：只用 `DocumentsContract`（树 URI + 文档 URI）：列子项（目录在前、名称不分大小写排序）、`rootDocUri`、`displayName`、`createDocument`、`delete`。不需要全盘存储权限。
+- `SftpViewModel`：`LocalPane`（treeUri/dirUri/dirName/entries/selection/loading/error）、`localMode`；`setLocalTree`（根文档 URI + 目录栈）、`localNavigate/localUp/localRefresh/localToggleSelect/localSelectAll/localClearSelection`；
+  `transferLocalToRemote(move)`：对每个选中**文件**（目录跳过并计数）在远端当前目录按 `SftpFormat.uniqueName` 改名后 `transferManager.enqueueUpload(connectionId, dest, localUri, onFinished)`；移动 = 上传 DONE 后 `LocalBrowser.delete` 本机文档；
+  `transferRemoteToLocal(move)`：在 SAF 当前目录 `createDocument`（同名先 uniqueName）后 `enqueueDownload(..., onFinished)`；移动 = 下载 DONE 后删远端文件。
+- `SftpTransferManager`：`enqueueUpload/enqueueDownload` 增加可选 `onFinished: (TransferState) -> Unit`（任务终态回调，异常吞掉）；任务仍持久化（回调不持久化）。
+- UI：`SftpDualContent` 右栏「本机」/「远端」切换；`LocalDualPane`（本机目录列表、复选框、复制→/移动→）；localMode 下左栏按钮变「复制到本机→」「移动到本机→」；顶部 `TransferBar` + 任务对话框复用（进度/取消/重试）。
+- 单测：`LocalBrowserTest` 4 例（假 DocumentsProvider：根 URI/displayName、排序、子目录/不存在、uniqueName 规则）；`SftpScreenshotTest` 增 `sftp_dual_pane_with_local_pane_dark`（`sftp-dual-local-dark.png`）。
+
+Redroid 实测（1.12.1；主机 `agent-real` → 文件(SFTP) → 双栏；本机目录 `/sdcard/Download/ylocal`（l1.txt, l2.txt, sub），远端 `/opt/data/zremote`（app.yaml, r1.txt, r2.txt）；SAF 选择器：Download → ylocal → USE THIS FOLDER → ALLOW）：
+- 本机 → 远端 **复制** l1.txt：提示 `已加入上传队列 1 个文件 → /opt/data/zremote`，传输条 `↑ l1.txt 完成`；宿主机 zremote/l1.txt 10B，本机 l1.txt 仍在（`1.12.1-local-copy.png`）。
+- 本机 → 远端 **移动** l2.txt：提示 `已加入移动队列 1 个文件（上传后删本机） → /opt/data/zremote`；宿主机有 l2.txt，设备 `/sdcard/Download/ylocal` 里 l2.txt 已删（`1.12.1-local-move.png`）。
+- 远端 → 本机 **复制** r1.txt：提示 `已加入下载队列 1 个文件 → 本机 ylocal`，设备 r1.txt 内容 `remote-one`，远端 r1.txt 仍在（`1.12.1-remote-to-local.png`）。
+- 远端 → 本机 **移动** r2.txt：提示 `已加入移动队列 1 个文件（下载后删远端） → 本机 ylocal`；设备有 r2.txt，宿主机 zremote/r2.txt 已删（`1.12.1-remote-move.png`）。
+- **同名规则**：本机 l1.txt 再复制到远端（远端已有 l1.txt）→ 远端出现 `l1 (1).txt`，原 l1.txt 不动（`1.12.1-local-clash.png`）。
+- 说明：本地栏的走查在 23:04 构建的 1.12.1 上完成；23:11 最终构建只改了 `widget/HostsWidget.kt`（sizeMode/行数）与 `hosts_widget_info.xml`，本地栏代码未变。
+  SAF 授权是持久的，但双栏的「本机目录」选择不跨页面保存（重新进 SFTP 需再点一次「本机」并选目录）。
+
+### 21.2 在线编辑语法高亮（shell / yaml / json / conf，纯词法）
+
+实现：`ui/sftp/CodeHighlight.kt`（`langFor` 按扩展名：sh/bash/zsh、yml/yaml、json、conf/cfg/ini/properties/service/env/toml；`spans(text, lang)` 返回 KEYWORD/KEY/STRING/COMMENT/NUMBER 区间；
+`isTooLarge` >500×1024 字符）；`CodeHighlightUi.kt`（`HighlightTransformation : VisualTransformation`，`OffsetMapping.Identity`）；`EditorDialog` 顶部「语法高亮 · <语言>」+ 开关，
+大文件显示「语法高亮已关闭（大文件 > 500KB）」且不显示开关；未知扩展名不显示该行。不做语义分析/LSP。
+单测：`CodeHighlightTest` 8 例（语言识别、500KB 边界、shell 关键字/字符串/注释/数字/变量、yaml 键/列表/行内注释、json 键 vs 值、conf 段/键/注释）+ `HighlightTransformationTest` 2 例（YAML span 颜色与恒等映射、JSON 键/值不同色）。
+Redroid：SFTP 打开 `/opt/data/zremote/app.yaml` → 标题 `app.yaml`、`语法高亮 · YAML` + 开关「开」；键 `name:`/`port:`/`enabled:`/`hosts:` 与 `true` 为主色（薄荷绿）、`yuy-demo`/`alpha`/`beta`/`22` 为次色（浅蓝）、`# comment` 灰斜体（`1.12.1-yaml-highlight.png`）。配色取自当前主题，因此本主题下数字与字符串同色、布尔与键同色（同属 keyword 类）。
+
+### 21.3 小部件片段动作：复制 / 执行到指定主机 + 桌面放置验证
+
+实现：
+- `HostsWidget.kt`：片段行右侧「复制」（青）与「执行」（橙）；`runSnippetIntent` → `WidgetRunActivity`；片段区标题「片段 · 复制 / 执行到主机」；行数由 `widgetRowCounts(heightDp, hasSnippets)` 决定。
+- `WidgetRunActivity`（非导出、Compose）：Android 13+ 先请求 `POST_NOTIFICATIONS`（拒绝也继续）；列出最近 6 台主机；选中后用 `ConnectionConfigFactory.build` + `JschEngine().exec(config, HostKeyVerifier { true }, command, timeoutMs = 15s, maxBytes = 64KB)`（与主机状态卡同一一次性 exec 通道）；成功/失败都调 `SnippetResultNotifier.notifyResult`（channel `yuy_snippet_result`「片段执行结果」，标题「片段已执行/执行失败：<标题>」+ 主机 + 输出摘要 BigText），并 Toast。含 `{{占位符}}` 或危险命令的片段不执行，页面提示到 App 内发送。
+- `SnippetResultNotifier`（`notify/SnippetResultNotifier.kt`）。
+
+**之前「不弹确认框」的真实原因（更正 §20.3 的说法）**：logcat 显示 `START act=android.content.pm.action.CONFIRM_PIN_APPWIDGET cmp=com.android.launcher3/.dragndrop.AddItemActivity` 其实已经启动；
+是自动化脚本的 dump 助手每次都会 `am start com.yuy.ssh/.MainActivity` 把 App 拉回前台，把 launcher 的确认框顶掉了。改用不拉前台的 uiautomator dump 后，「添加主屏幕小部件」→ 确认框（3×2 预览 + ADD TO HOME SCREEN）→ 桌面出现小部件。
+**Glance 两个坑（已修）**：
+1. `Column` 容器最多 10 个子元素（日志 `Truncated Column container from 11 to 10`：5 主机 + 3 片段 + 标题/空行/片段标题 = 11）→ 片段区被截掉。改为按高度限行（有片段时 hostRows+snippetRows ≤ 5），`WidgetSnippetTest.widget_row_counts_stay_within_glance_column_limit_of_10_children` 守住。
+2. `SizeMode.Responsive` 的候选列表里没有 3×2（≈242×219dp）这一档，Glance 退回 170×110dp → 高度判断把片段裁掉；改 `SizeMode.Exact`。`hosts_widget_info.xml` 的 `targetCellHeight` 2→3（新放置的默认更高）。
+
+单测：`WidgetSnippetTest` 5 例（片段选取、复制 Activity 写剪贴板并 finish、成功/失败通知标题与正文、行数 ≤10 约束）。
+Redroid 实测（1.12.1 23:11 构建）：
+- 桌面 3×2 小部件：`YUY-SSH` / `agent-real hermes@127.0.0.1:22025` / `片段 · 复制 / 执行到主机` / `disk-usage`（命令 `uptime`）+ `复制` `执行`（`1.12.1-widget-home.png`）。
+- 点「执行」→ 通知权限弹窗（Allow YUY-SSH to send you notifications?）→ ALLOW → `执行片段：disk-usage / uptime / 选择要执行的主机`（agent-real、cert-real、cfg-app、cfg-bastion、offline-h、sync-b，`1.12.1-widget-run-picker.png`）→ 选 agent-real →
+  5 秒后 Activity 结束，通知栏：`片段已执行：disk-usage` / `agent-real` / `23:14:28 up 2 days, 14:37,  0 users,  load average: 0.84, 2.11, 2.28`（真实 OpenSSH 22025 的输出，`1.12.1-widget-run-notification.png`）。
+- 点「复制」→ Toast `已复制片段：disk-usage` + Android 13 剪贴板浮层显示 `uptime`（`1.12.1-widget-copy-toast.png`）。
+
+### 21.4 单测与发版前置（v1.12.1）
+
+- 单测 **238 / 0 failed**（1.12.0 为 220；新增 18：`CodeHighlightTest` 8、`HighlightTransformationTest` 2、`LocalBrowserTest` 4、`SftpScreenshotTest` 本地栏 1、`WidgetSnippetTest` +3（通知 2 + 行数 1））。
+  全量跑时 `ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 仍偶发 `Read timed out`（负载相关；单跑 `--rerun-tasks` 通过，本次全量为 0 失败）。
+- 发版前置（§15）：5 个 release APK（23:11 构建）`apksigner verify` 通过，V2 证书 SHA-256 同 §19；Redroid 1.12.0 (42) → 1.12.1 (43) `adb install -r` 覆盖成功，数据保留（7 台主机 / 1 条片段 / 同步配置 / SAF 授权）。

@@ -13,6 +13,20 @@ enum class SftpFileKind { DIR, IMAGE, TEXT, ARCHIVE, CODE, OTHER }
 
 /** Pure formatting / filtering helpers for the SFTP screen (unit-tested). */
 object SftpFormat {
+    /** 同名改名规则（双栏/本机传输共用）：`name (1).ext`、`name (2).ext`… */
+    fun uniqueName(name: String, taken: Set<String>): String {
+        if (name !in taken) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val cand = "$base ($i)$ext"
+            if (cand !in taken) return cand
+            i++
+        }
+    }
+
 
     fun humanSize(bytes: Long): String {
         if (bytes < 0) return "—"
