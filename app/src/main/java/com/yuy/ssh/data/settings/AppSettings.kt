@@ -54,6 +54,21 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putString(K_TERM_FONT_PATH, v).apply()
     }
 
+    // ---- 5C: terminal cursor ----
+    private val _terminalCursorStyle = MutableStateFlow(prefs.getString(K_TERM_CURSOR, null) ?: "block")
+    val terminalCursorStyle: StateFlow<String> = _terminalCursorStyle.asStateFlow()
+    fun setTerminalCursorStyle(v: String) {
+        _terminalCursorStyle.value = v
+        prefs.edit().putString(K_TERM_CURSOR, v).apply()
+    }
+
+    private val _terminalCursorBlink = MutableStateFlow(prefs.getBoolean(K_TERM_BLINK, false))
+    val terminalCursorBlink: StateFlow<Boolean> = _terminalCursorBlink.asStateFlow()
+    fun setTerminalCursorBlink(v: Boolean) {
+        _terminalCursorBlink.value = v
+        prefs.edit().putBoolean(K_TERM_BLINK, v).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -212,5 +227,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_FOLLOW = "terminal_follow_app"
         const val K_TERM_FONT = "terminal_font_id"
         const val K_TERM_FONT_PATH = "terminal_font_path"
+        const val K_TERM_CURSOR = "terminal_cursor_style"
+        const val K_TERM_BLINK = "terminal_cursor_blink"
     }
 }

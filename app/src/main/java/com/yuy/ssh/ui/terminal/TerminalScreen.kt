@@ -98,6 +98,8 @@ fun TerminalScreen(
 
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
+    val cursorStyle by viewModel.terminalCursorStyle.collectAsStateWithLifecycle()
+    val cursorBlink by viewModel.terminalCursorBlink.collectAsStateWithLifecycle()
     val terminalImportedFont by viewModel.terminalImportedFontPath.collectAsStateWithLifecycle()
     val ctxForFont = LocalContext.current
     val termTypeface = remember(terminalFontId, terminalImportedFont) {
@@ -174,6 +176,14 @@ fun TerminalScreen(
                         DropdownMenuItem(text = { Text("字号 +") }, onClick = { showMenu = false; viewModel.nudgeFont(1f) })
                         DropdownMenuItem(text = { Text("字号 −") }, onClick = { showMenu = false; viewModel.nudgeFont(-1f) })
                         DropdownMenuItem(text = { Text("终端主题…") }, onClick = { showMenu = false; showThemeDialog = true })
+                        DropdownMenuItem(
+                            text = { Text("光标样式：" + when (cursorStyle) { "underline" -> "下划线"; "bar" -> "竖线"; else -> "块" }) },
+                            onClick = { showMenu = false; viewModel.cycleCursorStyle() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("光标闪烁：" + if (cursorBlink) "开" else "关") },
+                            onClick = { showMenu = false; viewModel.toggleCursorBlink() },
+                        )
                         DropdownMenuItem(
                             text = { Text(if (keepScreenOn) "关闭屏幕常亮" else "保持屏幕常亮") },
                             onClick = { showMenu = false; viewModel.setKeepScreenOn(!keepScreenOn) },

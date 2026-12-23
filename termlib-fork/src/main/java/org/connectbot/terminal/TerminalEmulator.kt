@@ -220,6 +220,12 @@ sealed interface TerminalEmulator : AutoCloseable {
      * While the alternate screen is active, primary scrollback is not scanned.
      */
     fun getUrls(scope: UrlScanScope = UrlScanScope.CurrentView): List<TerminalUrl>
+
+    /**
+     * User cursor preference override (shape + blink). Pass null to follow the terminal's
+     * own DECSCUSR / OSC settings. Shape: "block" / "underline" / "bar".
+     */
+    fun setCursorOverride(style: String?, blink: Boolean?) {}
 }
 
 class TerminalEmulatorFactory {
@@ -514,6 +520,25 @@ internal class TerminalEmulatorImpl(
     private var cursorVisible = true
     private var cursorShape = CursorShape.BLOCK
     private var cursorBlink = false
+    private var cursorStyleOverride: String? = null
+    private var cursorBlinkOverride: Boolean? = null
+
+    override fun setCursorOverride(style: String?, blink: Boolean?) {
+        cursorStyleOverride = style
+        cursorBlinkOverride = blink
+        val s = _snapshot.value
+        val shape = when (style) {
+            "underline" -> CursorShape.UNDERLINE
+            "bar" -> CursorShape.BAR_LEFT
+            "block" -> CursorShape.BLOCK
+            else -> s.cursorShape
+        }
+        _snapshot.value = s.copy(
+            cursorShape = shape,
+            cursorBlink = blink ?: s.cursorBlink,
+            sequenceNumber = sequenceNumber++,
+        )
+    }
 
     // Terminal properties
     private var terminalTitle = ""
@@ -1320,8 +1345,13 @@ internal class TerminalEmulatorImpl(
             cursorRow = cursorRow,
             cursorCol = cursorCol,
             cursorVisible = cursorVisible,
-            cursorShape = cursorShape,
-            cursorBlink = cursorBlink,
+            cursorShape = when (cursorStyleOverride) {
+                "underline" -> CursorShape.UNDERLINE
+                "bar" -> CursorShape.BAR_LEFT
+                "block" -> CursorShape.BLOCK
+                else -> cursorShape
+            },
+            cursorBlink = cursorBlinkOverride ?: cursorBlink,
             terminalTitle = terminalTitle,
             rows = rows,
             cols = cols,

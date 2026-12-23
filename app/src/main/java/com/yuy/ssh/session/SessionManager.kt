@@ -173,6 +173,7 @@ class SessionManager @Inject constructor(
             onKeyboardInput = { data -> ref.get()?.let { handleKeyboard(it, data) } },
             onResize = { dims -> ref.get()?.let { scheduleResize(it, dims.columns, dims.rows) } },
         )
+        emulator.setCursorOverride(appSettings.terminalCursorStyle.value, appSettings.terminalCursorBlink.value)
         val session = LiveSession(id = id, connectionId = connectionId, emulator = emulator, seq = seq)
         ref.set(session)
         synchronized(lock) { live[id] = session }
@@ -248,6 +249,12 @@ class SessionManager @Inject constructor(
         val theme = com.yuy.ssh.ui.theme.TerminalThemes.byId(themeId)
         val list = synchronized(lock) { live.values.toList() }
         for (s in list) runCatching { com.yuy.ssh.ui.theme.TerminalThemes.applyTo(s.emulator, theme) }
+    }
+
+    /** 5C: apply cursor shape/blink preference to every live session. */
+    fun applyCursorOverride(style: String, blink: Boolean) {
+        val list = synchronized(lock) { live.values.toList() }
+        for (s in list) runCatching { s.emulator.setCursorOverride(style, blink) }
     }
 
     /** Skip the reconnect wait and retry immediately; also re-dials a live session. */

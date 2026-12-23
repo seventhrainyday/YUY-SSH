@@ -29,6 +29,8 @@ class TerminalViewModel @Inject constructor(
 
     val terminalThemeId = appSettings.terminalThemeId
     val terminalFontId = appSettings.terminalFontId
+    val terminalCursorStyle = appSettings.terminalCursorStyle
+    val terminalCursorBlink = appSettings.terminalCursorBlink
     val terminalImportedFontPath = appSettings.terminalImportedFontPath
     val terminalFontSp = appSettings.terminalFontSp
     val keepScreenOn = appSettings.keepScreenOn
@@ -63,6 +65,23 @@ class TerminalViewModel @Inject constructor(
 
     fun setTerminalTheme(id: String) = appSettings.setTerminalThemeIdManual(id)
     fun applyTerminalTheme(id: String) = sessions.applyTerminalTheme(id)
+
+    /** Cycles block -> underline -> bar and applies to all live sessions. */
+    fun cycleCursorStyle() {
+        val next = when (appSettings.terminalCursorStyle.value) {
+            "block" -> "underline"
+            "underline" -> "bar"
+            else -> "block"
+        }
+        appSettings.setTerminalCursorStyle(next)
+        sessions.applyCursorOverride(next, appSettings.terminalCursorBlink.value)
+    }
+
+    fun toggleCursorBlink() {
+        val next = !appSettings.terminalCursorBlink.value
+        appSettings.setTerminalCursorBlink(next)
+        sessions.applyCursorOverride(appSettings.terminalCursorStyle.value, next)
+    }
     fun nudgeFont(delta: Float) =
         appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
     fun setTerminalFontId(id: String) = appSettings.setTerminalFontId(id)
