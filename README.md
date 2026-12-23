@@ -45,7 +45,7 @@
 ## 已知未完成 / 限制
 - 真机验收矩阵未跑完（清单见 `docs/DEVICE-ACCEPTANCE.md`；已用 Redroid Android 13 验证过终端/输入法/二维码外的核心流程）
 - 二维码扫码：仅测过 zxing 解码单测，摄像头流程未在真机验证
-- 中文输入法：只实测 Gboard（组合输入模式）；搜狗/百度/讯飞未测
+- 中文输入法（Redroid 实测，详见 `docs/DEVICE-ACCEPTANCE.md` §7.1）：LatinIME / Gboard / Trime / 百度输入法纯净版 通过；搜狗（小米版）键盘与布局通过、终端输入未验证；讯飞未测
 - 传输队列持久化只跨进程重启；posix-rename 未用（删除+rename 有极短窗口）
 - 备份不含 AppSettings / 片段收藏
 - WebDAV 同步、mosh 不在范围内

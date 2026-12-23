@@ -11,8 +11,9 @@
 | 横屏 / 大屏分屏 | ✅ 完成 | `screenWidthDp ≥ 720` 且 ≥2 会话时 Row 并排两个 Terminal（键盘只给活动会话，点击右窗切为活动）；**仅编译与单测通过，未在真机/横屏模拟器上实测** |
 
 ## 已知限制（如实）
-- 上述三项 5D 功能未实现，README 不宣称完成。
-- 真机验收（搜狗/百度/讯飞/Gboard 多输入法、二维码摄像头扫码、六类连接矩阵）全部**未验证**；仅 Redroid 模拟器 + Gboard 做过部分输入法验证。
+- 5D 七项均已完成（含 1.7.4 Glance 小部件）；未在**物理真机**桌面/大屏上实测（仅 Redroid）。
+- 真机验收矩阵（多输入法、二维码摄像头扫码、Alpine/IPv6-only/HTTP 代理 等）仍**未验证**；
+  Redroid 上已验：LatinIME/Gboard/Trime/百度输入法（搜狗键盘通过、输入未验证）、M1 OpenSSH / M5 ProxyJump / M6 SOCKS5（见 DEVICE-ACCEPTANCE §7）。
 
 ## 1.7.0 release 构建与冒烟（Redroid Android 13 x86_64，模拟器非真机）
 - `assembleRelease`（R8 + shrinkResources）成功，ABI 分包：arm64 9.81 MB / armeabi-v7a 8.96 MB / x86 8.91 MB / x86_64 9.55 MB / universal 18.76 MB（R8 前 arm64 21.4 MB）。
