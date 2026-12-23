@@ -363,6 +363,8 @@ fun Terminal(
     smartJoinEnabled: Boolean = true,
     /** 1.7.3: called after a copy action inside the terminal (clipboard history / toast). */
     onTextCopied: ((String) -> Unit)? = null,
+    /** 1.7.5: pinch-to-zoom finished — report the target font size (sp) so it can be persisted. */
+    onPinchFontSize: ((Float) -> Unit)? = null,
 ) {
     if (LocalInspectionMode.current) {
         TerminalPreview(modifier, backgroundColor, foregroundColor)
@@ -407,6 +409,7 @@ fun Terminal(
         onSearchSelection = onSearchSelection,
         smartJoinEnabled = smartJoinEnabled,
         onTextCopied = onTextCopied,
+        onPinchFontSize = onPinchFontSize,
     )
 }
 
@@ -457,6 +460,7 @@ internal fun TerminalWithAccessibility(
     onSearchSelection: ((String) -> Unit)? = null,
     smartJoinEnabled: Boolean = true,
     onTextCopied: ((String) -> Unit)? = null,
+    onPinchFontSize: ((Float) -> Unit)? = null,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -473,6 +477,7 @@ internal fun TerminalWithAccessibility(
     val currentOnPageGesture by rememberUpdatedState(onPageGesture)
     val currentOnTerminalTap by rememberUpdatedState(onTerminalTap)
     val currentOnHyperlinkClick by rememberUpdatedState(onHyperlinkClick)
+    val currentOnPinchFontSize by rememberUpdatedState(onPinchFontSize)
     val currentOnInterceptKey by rememberUpdatedState(onInterceptKey)
     val currentKeyboardEnabled by rememberUpdatedState(keyboardEnabled)
 
@@ -1600,6 +1605,10 @@ internal fun TerminalWithAccessibility(
                                 }
                             }
 
+                            // 1.7.5: persist the pinch result (live preview happened during the gesture).
+                            currentOnPinchFontSize?.invoke(
+                                (initialFontSize.value * zoomScale).coerceIn(6f, 24f)
+                            )
                             // Gesture ended - reset
                             isZooming = false
                             zoomScale = 1f

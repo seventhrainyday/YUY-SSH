@@ -61,8 +61,9 @@ object Glass {
     fun surfaceTint(dark: Boolean, dim: Boolean): Color = when {
         dark && !dim -> Color.White.copy(alpha = 0.075f)
         dark && dim -> Color.White.copy(alpha = 0.17f)
-        !dark && !dim -> Color.White.copy(alpha = 0.60f)
-        else -> Color.White.copy(alpha = 0.84f)
+        // 1.7.5: light-theme cards were near-opaque white ("白得发飘") → drop opacity
+        !dark && !dim -> Color.White.copy(alpha = 0.42f)
+        else -> Color.White.copy(alpha = 0.68f)
     }
 
     fun borderBrush(dark: Boolean): Brush = Brush.linearGradient(
@@ -196,7 +197,8 @@ fun GlassCard(
             .shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.22f))
             .clip(shape)
             .background(Glass.surfaceTint(dark, dim))
-            .border(1.dp, Glass.borderBrush(dark), shape),
+            .border(1.dp, Glass.borderBrush(dark), shape)
+            .then(if (!dark) Modifier.border(1.dp, cs.primary.copy(alpha = 0.22f), shape) else Modifier),
     ) {
         Box(
             Modifier.fillMaxWidth().height(1.dp)

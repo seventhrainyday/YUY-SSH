@@ -129,7 +129,9 @@ fun YuySshApp() {
             navController = navController,
             startDestination = Dest.Hosts.route,
             modifier = Modifier.padding(innerPadding)
-                .padding(bottom = if (showBottomBar) 72.dp else 0.dp),
+                // 1.7.5: Scaffold's innerPadding already accounts for the floating bar's real
+                // height; only add a 12dp gap (was a fixed 72dp → huge dead space at the bottom).
+                .padding(bottom = if (showBottomBar) 12.dp else 0.dp),
         ) {
             composable(Dest.Hosts.route) {
                 ConnectionsScreen(

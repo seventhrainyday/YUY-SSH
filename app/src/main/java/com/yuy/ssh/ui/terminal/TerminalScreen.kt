@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.Slider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +78,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -112,6 +115,8 @@ fun TerminalScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showKeyOrderDialog by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
+    // 1.7.5: immersive fullscreen (hide title bar + keyboard bar)
+    var fullscreen by remember { mutableStateOf(false) }
 
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
@@ -236,9 +241,9 @@ fun TerminalScreen(
             .background(if (glassOnTerm) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(bottom = imeExtra),
     ) {
-        if (chromeVisible) {
+        if (!fullscreen && chromeVisible) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp)
                     .then(
                         if (glassOnTerm) Modifier.clip(termShape)
                             .background(com.yuy.ssh.ui.glass.Glass.surfaceTint(termDark, false))
@@ -248,22 +253,44 @@ fun TerminalScreen(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = active?.title ?: "终端",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = statusLabel(active?.status),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = statusColor(active?.status),
+                var sessionMenu by remember { mutableStateOf(false) }
+                Box(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(enabled = sessions.size > 1) { sessionMenu = true }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(8.dp).clip(CircleShape)
+                                .background(statusColor(active?.status)),
                         )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = active?.title ?: "终端",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (sessions.size > 1) {
+                            Text(
+                                "  ${sessions.indexOfFirst { it.id == activeId } + 1}/${sessions.size} ▾",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (active?.status != ConnStatus.Connected) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = statusLabel(active?.status),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor(active?.status),
+                            )
+                        }
                         if (activeId != null && activeId!! in recording) {
                             Text(
                                 "  ● 录制中",
@@ -272,9 +299,21 @@ fun TerminalScreen(
                             )
                         }
                     }
+                    DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
+                        sessions.forEach { s ->
+                            DropdownMenuItem(
+                                text = { Text((if (s.id == activeId) "● " else "○ ") + s.title) },
+                                onClick = { sessionMenu = false; viewModel.setActive(s.id) },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("新会话（同主机）") },
+                            onClick = { sessionMenu = false; viewModel.newSessionForActive() },
+                        )
+                    }
                 }
                 Box {
-                    IconButton(onClick = { showMenu = true }) {
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "菜单")
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
@@ -357,6 +396,10 @@ fun TerminalScreen(
                                 }
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text(if (fullscreen) "退出全屏" else "全屏") },
+                            onClick = { showMenu = false; fullscreen = !fullscreen },
+                        )
                         DropdownMenuItem(text = { Text("新会话（同主机）") }, onClick = { showMenu = false; viewModel.newSessionForActive() })
                         DropdownMenuItem(text = { Text("立即重连") }, onClick = {
                             showMenu = false
@@ -368,20 +411,11 @@ fun TerminalScreen(
                         })
                     }
                 }
-                IconButton(onClick = { chromeVisible = false }) {
+                IconButton(onClick = { chromeVisible = false }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "收起顶栏")
                 }
             }
-
-            if (sessions.isNotEmpty()) {
-                SessionTabs(
-                    sessions = sessions,
-                    activeId = activeId,
-                    onSelect = viewModel::setActive,
-                    onClose = viewModel::closeSession,
-                )
-            }
-        } else {
+        } else if (!fullscreen) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -460,12 +494,12 @@ fun TerminalScreen(
                 typeface = termTypeface,
                 lineHeightScale = lineHeight,
                 letterSpacingEm = letterSpacing,
-                contentPadding = 10.dp,
+                contentPadding = 8.dp,
                 modifier = Modifier.fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
                     .then(
-                        if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
-                            .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
+                        if (glassOnTerm) Modifier.clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(16.dp))
                         else Modifier
                     ),
                 backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
@@ -485,6 +519,7 @@ fun TerminalScreen(
                 linkDetectionEnabled = linkDetection,
                 smartJoinEnabled = smartJoin,
                 onTextCopied = { viewModel.recordClipboard(it) },
+                onPinchFontSize = { viewModel.setTerminalFontSp(it) },
             )
             val mouseId = activeId
             if (mouseMode && mouseId != null) {
@@ -501,6 +536,27 @@ fun TerminalScreen(
                     }
                 )
             }
+            if (fullscreen) {
+                // 1.7.5: floating exit button + slide-down-from-top-edge to leave fullscreen
+                Box(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { fullscreen = false }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("退出全屏", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
+                Box(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                        .zIndex(2f)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures { _, dragAmount ->
+                                if (dragAmount < -6f) fullscreen = false
+                            }
+                        },
+                )
+            }
             }
             if (wideSplit && secondSession != null) {
                 val em2 = viewModel.emulatorFor(secondSession.id)
@@ -511,12 +567,12 @@ fun TerminalScreen(
                             typeface = termTypeface,
                             lineHeightScale = lineHeight,
                             letterSpacingEm = letterSpacing,
-                            contentPadding = 10.dp,
+                            contentPadding = 8.dp,
                             modifier = Modifier.fillMaxSize()
-                                .padding(horizontal = 3.dp, vertical = 4.dp)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                                 .then(
-                                    if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
-                                        .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
+                                    if (glassOnTerm) Modifier.clip(RoundedCornerShape(16.dp))
+                                        .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(16.dp))
                                     else Modifier
                                 ),
                             backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
@@ -541,7 +597,7 @@ fun TerminalScreen(
             }
 
             val id = activeId
-            KeyboardBar(
+            if (!fullscreen) KeyboardBar(
                 ctrlArmed = active?.ctrlArmed ?: false,
                 altArmed = active?.altArmed ?: false,
                 onToggleCtrl = { if (id != null) viewModel.toggleCtrl(id) },
@@ -991,27 +1047,40 @@ private fun KeyboardBar(
     imeVisible: Boolean = false,
 ) {
     if (!twoRows) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // When the IME is open its inset padding already lifts us above the keyboard,
-                // so the navigation-bar padding would only waste space (Trime's keyboard is
-                // tall enough that it squeezes the terminal to a couple of rows).
-                .then(if (imeVisible) Modifier else Modifier.navigationBarsPadding())
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
-            KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
-            // Single row: keep it to the most used keys so nothing is cut off; PgUp/PgDn/Home/End
-            // stay available via two-row mode or the custom key-order setting.
-            keys.filter { it.first !in setOf("PgUp", "PgDn", "Home", "End") }
-                .take(6)
-                .forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
-            KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
-            KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
+        // 1.7.5: flatter bar (36dp keys, 4dp padding); common keys fit on one row.
+        // 搜索 lives in the terminal menu; 片段 stays. If a narrow screen still overflows,
+        // the row scrolls horizontally with a right-edge fade as an affordance.
+        val rowScroll = rememberScrollState()
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // When the IME is open its inset padding already lifts us above the keyboard,
+                    // so the navigation-bar padding would only waste space (Trime's keyboard is
+                    // tall enough that it squeezes the terminal to a couple of rows).
+                    .then(if (imeVisible) Modifier else Modifier.navigationBarsPadding())
+                    .horizontalScroll(rowScroll)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
+                KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
+                keys.filter { it.first !in setOf("PgUp", "PgDn", "Home", "End") }
+                    .take(6)
+                    .forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
+                KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
+            }
+            if (rowScroll.maxValue > 0 && rowScroll.value < rowScroll.maxValue) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).width(18.dp).fillMaxHeight()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(Color.Transparent, MaterialTheme.colorScheme.background)
+                            )
+                        ),
+                )
+            }
         }
     } else {
         val split = (keys.size + 1) / 2
@@ -1051,12 +1120,12 @@ private fun KeyButton(label: String, active: Boolean, haptics: Boolean, onClick:
     val fg = if (active) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (active) cs.primary.copy(alpha = 0.6f) else Color.White.copy(alpha = if (dark) 0.30f else 0.85f)
     Box(
-        modifier = Modifier.height(34.dp).clip(pill).background(bg).border(1.dp, borderColor, pill)
+        modifier = Modifier.height(36.dp).clip(pill).background(bg).border(1.dp, borderColor, pill)
             .clickable {
                 if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                 onClick()
             }
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = fg)

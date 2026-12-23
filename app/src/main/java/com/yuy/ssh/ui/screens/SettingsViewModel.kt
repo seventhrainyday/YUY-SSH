@@ -88,7 +88,7 @@ class SettingsViewModel @Inject constructor(
     fun setTerminalTheme(id: String) = appSettings.setTerminalThemeId(id)
     fun setTerminalThemeManual(id: String) = appSettings.setTerminalThemeIdManual(id)
     fun changeFontSize(delta: Float) =
-        appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
+        appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(6f, 24f))
     fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
     fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
 

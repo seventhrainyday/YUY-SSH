@@ -130,16 +130,16 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp),
+            .padding(bottom = 2.dp),
     ) {
         Text(
             "设置",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp),
         )
 
         SettingsGroup("外观") {
-            SettingsRow("外观（玻璃主题 / 壁纸 / 动态取色）", "外观页") { onOpenAppearance() }
+            SettingsRow("外观与壁纸", "外观页") { onOpenAppearance() }
             SettingsRow("主题模式", themeLabel(themeMode)) { themeDialog = true }
         }
 
@@ -416,7 +416,7 @@ private fun SettingsGroup(title: String, content: @Composable androidx.compose.f
         text = title,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 2.dp),
     )
     com.yuy.ssh.ui.glass.GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
@@ -447,8 +447,9 @@ private fun SettingsRow(title: String, value: String = "", onClick: () -> Unit) 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(50.dp)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -471,7 +472,7 @@ private fun SettingsRow(title: String, value: String = "", onClick: () -> Unit) 
 private fun SettingsSwitch(title: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

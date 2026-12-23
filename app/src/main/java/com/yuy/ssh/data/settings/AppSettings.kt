@@ -32,7 +32,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putString(K_TERM_THEME, v).apply()
     }
 
-    private val _terminalFontSp = MutableStateFlow(prefs.getFloat(K_FONT, 12f))
+    // 1.7.5: default 9sp so a 360dp portrait screen fits >= 60 columns (was 12sp → ~47 cols)
+    private val _terminalFontSp = MutableStateFlow(prefs.getFloat(K_FONT, 9f))
     val terminalFontSp: StateFlow<Float> = _terminalFontSp.asStateFlow()
     fun setTerminalFontSp(v: Float) {
         _terminalFontSp.value = v

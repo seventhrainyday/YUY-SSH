@@ -134,3 +134,22 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 - 设置 → 导出配置（口令 test1234）→ SAF Save → 写入 `Download/yuy-ssh-backup (1).enc`（1104 B）。
 - 设置 → 导入配置 → 选该文件 → 口令 → 「密钥同名冲突」选「跳过（推荐）」→「导入完成：连接 1 / 已知主机 1 / 密钥 0」（`1.7.4-release-backup-import.png`）。
 - 未验证：release 桌面小部件 pin 添加（debug 已验证）、release 下二维码/端口转发等其它流程、真机。
+
+## 11. 终端页沉浸化 + 设置密度（1.7.5，Redroid 720×1280 / 320dpi）
+
+同机对比（1.7.4 → 1.7.5，`ssh` 服务端 `WINDOW_CHANGE` 实测）：
+- 列数：**47 → 60**（默认字号 12sp → 9sp；360dp 竖屏目标 ≥60 列达成，MOTD 不再折行）。
+- 行数：无键盘 22 → 36；有键盘 10 → 20（顶栏两层并一层 48dp + 终端区边距/圆角收窄）。
+- 终端黑区高度占比（截图像素量）：有键盘 22.7% → 34.4%；无键盘（新增）61.9%。
+- 截图：`1.7.5-before-terminal.png` / `1.7.5-after-terminal.png`；带键盘 `1.7.5-after-terminal-ime.png`；全屏 `1.7.5-fullscreen.png` / 退出后 `1.7.5-fullscreen-exit.png`。
+
+已验：
+- 顶栏一行为紧凑 48dp：返回 / 状态点·主机名 / 菜单 / 收起（多会话时点击主机名弹会话下拉 + 新会话；仅 1 会话时无下拉箭头）。
+- 键盘栏单行：Ctrl/Alt/Esc/Tab/↑↓←→/片段，未截断（搜索移至菜单）；按键 36dp、上下 4dp。
+- 菜单 →「全屏」：无顶栏无键盘栏，右上「退出全屏」悬浮钮可恢复（已截图）。
+- 设置：滚到底最后一项距底栏约 12–16dp（无大片空白，`1.7.5-settings-bottom-light.png`）；行高 64→50dp，首屏由 5 项增到 7 项（`1.7.5-settings-top-light.png` vs `1.7.5-before-settings-top-light.png`）；浅色卡片 0.60→0.42 透明 + 22% 主色描边（不再是纯白块）；深色 `1.7.5-settings-top-dark.png` / `...-bottom-dark.png`。
+
+未验收（如实）：
+- **双指捏合调字号**只做了代码（Terminal 的 zoom 手势结束后回调 `onPinchFontSize` → `setTerminalFontSp`，与设置同源）；Redroid 上无法注入多点触控（无 /dev/input，uiautomator2 单指针），**未实测**。字号改到 9sp 的列数变化是用设置里的「字号 −」改后实测的。
+- 顶边上滑退出全屏：已实现 `detectVerticalDragGestures`（22dp 顶带）但模拟器注入的拖动未触发（悬浮钮退出可用）——按「或」条款留悬浮钮为准。
+- 「一屏能看到安全组完整卡片」未达成：安全组 10+ 行，50dp 行高下首屏仍只到「终端」组；仅做到「一屏多看一组」（+2 项）。

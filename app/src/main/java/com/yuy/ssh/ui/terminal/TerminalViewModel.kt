@@ -129,7 +129,10 @@ class TerminalViewModel @Inject constructor(
         sessions.applyCursorOverride(appSettings.terminalCursorStyle.value, next)
     }
     fun nudgeFont(delta: Float) =
-        appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
+        appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(6f, 24f))
+
+    /** 1.7.5: pinch-to-zoom persists the new font size (synced with the settings slider). */
+    fun setTerminalFontSp(v: Float) = appSettings.setTerminalFontSp(v.coerceIn(6f, 24f))
     fun setTerminalFontId(id: String) = appSettings.setTerminalFontId(id)
     fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
     fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
