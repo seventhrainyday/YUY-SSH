@@ -61,6 +61,32 @@
 4. **真机验收矩阵**（**只剩需物理真机/用户**，无真机则维持「未验证」）：多款中文输入法、二维码摄像头扫码、Alpine/IPv6-only/HTTP 代理、大屏分屏、动态快捷方式、release 下小部件 pin。
 5. 已知限制清理：已更新 README / PHASE5D 的过时表述（多输入法已测情况、5D 完成）。
 
+
+## 签名与 keystore（长期保管 —— 丢了就无法覆盖升级）
+
+- **keystore**：`/opt/data/workspace/yuy-ssh-signing/yuy-ssh-release.jks`
+  （PKCS12，alias `yuy-ssh`，RSA 4096，valid 到 2054-05-10）
+  证书 SHA-256：`DC:F5:3B:0B:1F:56:31:4F:8C:5E:14:DC:94:A4:3D:34:C4:C0:6F:8A:8E:7D:A1:79:D0:0B:E6:5C:34:61:33:69`
+- **密码**：`/opt/data/workspace/yuy-ssh-signing/keystore.properties`（chmod 600，repo 根也有同名副本，`.gitignore` 已忽略：
+  `keystore.properties` / `*.jks` / `*.keystore` / `*.p12`）
+  内容：`storeFile=…yuy-ssh-release.jks` / `storePassword=…` / `keyAlias=yuy-ssh` / `keyPassword=…`
+- **打包**：`app/build.gradle.kts` 优先读环境变量（`YUY_KEYSTORE` / `YUY_KS_PASS` / `YUY_KEY_PASS` / `YUY_KEY_ALIAS`），
+  否则读 repo 根 `keystore.properties`；两者都没配 → release 包会没有 signingConfig（**不要再发未签名包**，见 DEVICE-ACCEPTANCE §15）。
+- **CI**：GitHub Secrets `KEYSTORE_BASE64`（jks 的 base64）、`YUY_KS_PASS`、`YUY_KEY_PASS`；
+  workflow 里 decode 到 `$RUNNER_TEMP` 后 `assembleRelease` 并逐包 `apksigner verify`。
+- **备份要求（重要）**：把 `yuy-ssh-release.jks` 和 `keystore.properties` 复制到**至少两个离机位置**
+  （密码管理器 / 加密 U 盘 / 离线备份）；**绝不进 git**。
+  这把钥匙丢了 → 已装的 App 无法被新版覆盖，只能卸载重装（丢数据）。
+- 版本：**1.8.1 / versionCode 36**（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
+
+## 1.8.1 紧急修复：release 包签名
+- 1.8.0 发出去的 5 个 APK 没有签名（无 v1/v2/v3 块）→ 真机装报「解析软件包时出现问题 (33) packageInfo is null」。
+- 修：`build.gradle.kts` 读 `keystore.properties`/env 的 signingConfig；生成 release keystore（RSA 4096 / alias yuy-ssh）；
+  CI 用 Secrets 注入并 `apksigner verify`；5 个 ABI 包全部 `apksigner verify` 通过（V2 Signer 证书 SHA-256 同上）。
+- 升级路径实测：Redroid 装签名 1.8.0（versionCode 35）→ 建主机 `upgrade-test` → `adb install -r` 1.8.1（36）成功 →
+  主机仍在（共 1 台），versionName 1.8.1。截图 `1.8.1-signed-upgrade.png`。
+- v1.8.0 Release 资产已删除、Release 标注作废；新发 **v1.8.1**（5 个已签名 APK）。
+
 ## 约定与规范（用户要求）
 - 中文回复；每段独立提交、附测试数/截图/已知限制；**不许用单测冒充真机可用**；文档不得与实现不一致。
 - 凭据只以 AndroidKeystore AES-256-GCM 密文落库；诊断包必须脱敏。

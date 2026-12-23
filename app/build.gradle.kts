@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,8 +14,8 @@ android {
         applicationId = "com.yuy.ssh"
         minSdk = 26
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.8.0"
+        versionCode = 36
+        versionName = "1.8.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -28,14 +29,26 @@ android {
         }
     }
 
-    val yuyKeystore = System.getenv("YUY_KEYSTORE")
+    // Release signing: keystore.properties (gitignored, local) OR env vars (CI secrets).
+    // keystore.properties keys: storeFile, storePassword, keyAlias, keyPassword
+    val ksPropsFile = rootProject.file("keystore.properties")
+    val ksProps = Properties().apply {
+        if (ksPropsFile.exists()) ksPropsFile.inputStream().use { load(it) }
+    }
+    fun signingValue(env: String, prop: String): String? =
+        System.getenv(env)?.takeIf { it.isNotBlank() } ?: ksProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+
+    val yuyKeystore = signingValue("YUY_KEYSTORE", "storeFile")
+    val yuyKsPass = signingValue("YUY_KS_PASS", "storePassword")
+    val yuyKeyAlias = signingValue("YUY_KEY_ALIAS", "keyAlias") ?: "yuy-ssh"
+    val yuyKeyPass = signingValue("YUY_KEY_PASS", "keyPassword")
     signingConfigs {
-        if (!yuyKeystore.isNullOrBlank()) {
+        if (!yuyKeystore.isNullOrBlank() && !yuyKsPass.isNullOrBlank() && !yuyKeyPass.isNullOrBlank()) {
             create("release") {
                 storeFile = file(yuyKeystore)
-                storePassword = System.getenv("YUY_KS_PASS")
-                keyAlias = System.getenv("YUY_KEY_ALIAS") ?: "yuy-ssh"
-                keyPassword = System.getenv("YUY_KEY_PASS")
+                storePassword = yuyKsPass
+                keyAlias = yuyKeyAlias
+                keyPassword = yuyKeyPass
             }
         }
     }
@@ -48,7 +61,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (!yuyKeystore.isNullOrBlank()) {
+            if (!yuyKeystore.isNullOrBlank() && !yuyKsPass.isNullOrBlank() && !yuyKeyPass.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

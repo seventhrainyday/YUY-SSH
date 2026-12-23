@@ -209,3 +209,15 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 | HTTP 代理 | ⚠ 部分 | `http-local 127.0.0.1:11081`（自写 CONNECT 代理，本机 curl 式 CONNECT 返回 200 正常）；主机设该代理 → 立即重连 → `hostname` 成功，但 `/proc/net/tcp` **没看到 11081 上的已建立连接** → 无法证明流量走了 HTTP 代理（可能是 JSch ProxyHTTP 或「立即重连」没吃到新代理）。记为待确认。`1.8.0-conn-http-proxy.png` |
 
 补充：`/tmp/authorized_keys` 里加了本轮新建的 app 公钥（k2）与宿主 ssh-keygen 的 yuyk2 公钥；宿主 sshd `PasswordAuthentication no`，只认公钥。
+
+
+## 15. 发版前置检查（永久项，缺一不许发版）
+
+每次发版前必须**全部**满足，任一不满足不得发版：
+
+1. **签名校验**：5 个 ABI 的 release APK 逐个 `apksigner verify --verbose --print-certs`，
+   必须 `Verifies` 且 V2 Signer 的证书 SHA-256 = `DC:F5:3B:0B:1F:56:31:4F:8C:5E:14:DC:94:A4:3D:34:C4:C0:6F:8A:8E:7D:A1:79:D0:0B:E6:5C:34:61:33:69`（release keystore，见 PROGRESS.md「签名与 keystore」）。
+   **未签名 / 证书不对 → 不许发版**（1.8.0 就是反例：5 个包无签名，真机报 (33) packageInfo is null）。
+2. **覆盖安装冒烟**：把 release 包在真机/模拟器上 `adb install -r` 覆盖在**同签名的上一版**上，启动一次并截图；
+   确认 versionName/versionCode 递增、原有数据（主机等）仍在。
+3. 发版笔记里写清 versionCode、签名指纹、已验证的 ABI。
