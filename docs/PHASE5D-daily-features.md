@@ -1,4 +1,4 @@
-# 阶段五 5D — 日常体验功能（进行中）
+# 阶段五 5D — 日常体验功能（已完成 · 1.8.0 收尾）
 
 | 功能 | 状态 | 说明 |
 |---|---|---|
@@ -12,10 +12,9 @@
 
 ## 已知限制（如实）
 - 5D 七项均已完成（含 1.7.4 Glance 小部件）；未在**物理真机**桌面/大屏上实测（仅 Redroid）。
-- 真机验收矩阵（多输入法、二维码摄像头扫码、Alpine/IPv6-only/HTTP 代理 等）仍**未验证**；
-  Redroid 上已验：LatinIME/Gboard/Trime/百度输入法（搜狗键盘通过、输入未验证）、M1 OpenSSH / M5 ProxyJump / M6 SOCKS5（见 DEVICE-ACCEPTANCE §7）。
+- 真机验收矩阵（物理机）仍**未验证**；1.8.0 收尾见 `docs/DEVICE-ACCEPTANCE.md` §12–14：Trime 三步复查 ✓、多输入法矩阵（LatinIME/Trime/百度 已测项，搜狗未测）、六类连接（Debian/跳板/SOCKS5/NAT ✓，HTTP ⚠，Alpine/IPv6-only 未测）。
 
 ## 1.7.0 release 构建与冒烟（Redroid Android 13 x86_64，模拟器非真机）
 - `assembleRelease`（R8 + shrinkResources）成功，ABI 分包：arm64 9.81 MB / armeabi-v7a 8.96 MB / x86 8.91 MB / x86_64 9.55 MB / universal 18.76 MB（R8 前 arm64 21.4 MB）。
-- 卸载 debug 后安装 `app-x86_64-release.apk` 启动成功，主机页空态正常渲染（未见 R8 反射导致的崩溃）；**连接/终端/SFTP/备份导入的 release 全流程冒烟与真机未做**。
+- 卸载 debug 后安装 `app-x86_64-release.apk` 启动成功，主机页空态正常渲染（未见 R8 反射导致的崩溃）；**1.7.4 已补释放冒烟（见下）。**
 - （1.7.4 已补：release x86_64 冒烟通过 —— 新建主机/TOFU/终端 `ls`/SFTP 列表/备份导出+导入，详见 `docs/DEVICE-ACCEPTANCE.md` §10。）

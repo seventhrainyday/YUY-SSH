@@ -23,6 +23,6 @@
 - 终端菜单：「光标样式：块/下划线/竖线」（循环）与「光标闪烁：开/关」；真机验证下划线光标（`terminal-cursor-underline.png`）
 
 ## 未完成（如实）
-- 「粗体用亮色渲染」开关：termlib 的 `boldAsBright` 是构造期常量（native setBoldHighbright），需改 termlib 构造/重建模拟器，未做
-- 行高 / 字间距调节：termlib 无对应参数，未做
-- 自定义终端主题（编辑 16 色 / 导入导出 JSON / itermcolors）：未做
+- ~~「粗体用亮色渲染」开关~~ → 已做（termlib `var boldAsBright`，终端菜单「粗体亮色：开/关」）
+- ~~行高 / 字间距调节~~ → 已做（termlib `lineHeightScale` / `letterSpacingEm`，终端菜单「行高…」「字间距…」）
+- 自定义终端主题（编辑 16 色 / 导入导出 JSON / itermcolors）：仍未做（15 套内置 + 预览选择器已够用）
