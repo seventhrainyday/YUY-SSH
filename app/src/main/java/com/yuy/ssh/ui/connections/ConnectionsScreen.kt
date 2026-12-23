@@ -304,26 +304,15 @@ fun HostsContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    FilterChip(
-                        selected = state.groupFilterId == null && !state.favoritesOnly,
-                        onClick = { actions.onGroupFilter(null) },
-                        label = { Text("全部") },
-                    )
+                    FilterPill("全部", selected = state.groupFilterId == null && !state.favoritesOnly, onClick = { actions.onGroupFilter(null) })
                 }
                 item {
-                    FilterChip(
-                        selected = state.favoritesOnly,
-                        onClick = actions.onToggleFavorites,
-                        label = { Text("收藏") },
-                        leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.size(16.dp)) },
-                    )
+                    FilterPill("收藏", selected = state.favoritesOnly, onClick = actions.onToggleFavorites) {
+                        Icon(Icons.Filled.Star, null, Modifier.size(14.dp))
+                    }
                 }
                 items(state.groups, key = { it.id }) { group ->
-                    FilterChip(
-                        selected = state.groupFilterId == group.id,
-                        onClick = { actions.onGroupFilter(group.id) },
-                        label = { Text(group.name) },
-                    )
+                    FilterPill(group.name, selected = state.groupFilterId == group.id, onClick = { actions.onGroupFilter(group.id) })
                 }
             }
 
@@ -383,7 +372,7 @@ fun HostsContent(
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 196.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(rows, key = { r ->
@@ -429,7 +418,43 @@ fun HostsContent(
 
 @Composable
 private fun SortChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+    FilterPill(label, selected, onClick)
+}
+
+/**
+ * Theme-aware filter chip: selected = primaryContainer (theme primary family),
+ * unselected = glass tint with a visible border in BOTH light and dark themes.
+ */
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val dark = com.yuy.ssh.ui.glass.LocalDarkScheme.current
+    val shape = RoundedCornerShape(percent = 50)
+    val bg = if (selected) cs.primaryContainer else com.yuy.ssh.ui.glass.Glass.surfaceTint(dark, false)
+    val borderColor = if (selected) cs.primary.copy(alpha = 0.65f) else Color.White.copy(alpha = if (dark) 0.34f else 0.85f)
+    val fg = if (selected) cs.onPrimaryContainer else cs.onSurface
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (leading != null) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides fg
+            ) { leading() }
+        }
+        Text(label, color = fg, style = MaterialTheme.typography.labelMedium)
+    }
 }
 
 @Composable
@@ -627,17 +652,26 @@ private fun HostAvatar(name: String, key: String) {
 
 @Composable
 private fun StatusDot(status: HostStatus?) {
-    val color = when (status?.online) {
-        true -> StatusOk
-        false -> StatusErr
-        null -> MaterialTheme.colorScheme.outline
+    // online = saturated green disc, offline = saturated red disc,
+    // unknown/undetected = hollow ring, each with a contrasting ring so it reads on glass.
+    val cs = MaterialTheme.colorScheme
+    val ring = cs.surface.copy(alpha = 0.95f)
+    Box(modifier = Modifier.size(14.dp), contentAlignment = Alignment.Center) {
+        when (status?.online) {
+            true -> Box(
+                Modifier.size(12.dp).clip(CircleShape).background(StatusOk)
+                    .border(1.5.dp, ring, CircleShape)
+            )
+            false -> Box(
+                Modifier.size(12.dp).clip(CircleShape).background(StatusErr)
+                    .border(1.5.dp, ring, CircleShape)
+            )
+            null -> Box(
+                Modifier.size(11.dp).clip(CircleShape)
+                    .border(1.5.dp, cs.onSurfaceVariant, CircleShape)
+            )
+        }
     }
-    Box(
-        modifier = Modifier
-            .size(10.dp)
-            .clip(CircleShape)
-            .background(color),
-    )
 }
 
 @Composable

@@ -51,3 +51,12 @@
 - **P1 图标容器**：`HostStyle.avatarGradient(key)` 稳定双色渐变；主机头像与工具页图标改 `GradientBadge`（squircle + 渐变 + 高光描边 + 白字）；外观页深色预览卡内模拟卡与底栏改半透明玻璃（原为灰实心条）。
 - **P2**：底栏选中胶囊用当前主题 `primary`（26清新=蓝）；FAB 改主题渐变（primary→tertiary）+ 白加号 + 玻璃描边；搜索框改玻璃容器 + 浅色下描边 alpha 0.65；浅色 chips 选中态用 `primary`。
 - 截图：`glass-26fresh-hosts.png`（含长主机名）、`glass-liquid-hosts.png`、`glass-appearance-light.png`、`glass-appearance-dark.png`。
+
+## 第二轮审查修复（v1.6.6）
+1. 外观页：预览框**内**用被预览主题配色，框**外**主题名/副标题/「已选」一律用当前页面主题取色（浅色页不再出现白字）。
+2. 主机列表底部 contentPadding 96dp → 196dp（FAB 58 + 悬浮底栏 + 间距），最后一台可完整滚出。
+3. 状态点：在线=饱和绿实心点+对比描边，离线=饱和红实心点+描边，未知=空心描边圆环（深浅都醒目）。
+4. 底栏选中胶囊 = `primaryContainer` + 图标/文字 `onPrimaryContainer`（26清新=蓝色系，不再淡紫）。
+5. 头像渐变色：`HostStyle.avatarKey` 分组取组名、未分组取主机名 → `avatarGradient(key)` 稳定双色，同组同色、单机按名哈希。
+6. 排序/筛选 chips 改 `FilterPill`：未选中 = 玻璃底 + 深色下 0.34 / 浅色 0.85 描边 + `onSurface` 文字；选中 = `primaryContainer` + `onPrimaryContainer`。
+截图：`r2-hosts-{26fresh,liquid,sakura,deepsea,plain}.png`、`r2-appearance-{light,dark}.png`、`r2-tools-{plain,dark}.png`、`r2-settings-{plain,dark}.png`。

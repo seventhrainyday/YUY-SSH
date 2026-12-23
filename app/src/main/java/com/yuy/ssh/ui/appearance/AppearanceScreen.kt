@@ -274,9 +274,9 @@ fun ThemePreviewCard(
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(spec.label, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, modifier = Modifier.weight(1f))
+            Text(spec.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (selected) {
-                Text("已选", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                Text("已选", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
         }
         Text(
@@ -286,7 +286,7 @@ fun ThemePreviewCard(
                 else -> "浅/深玻璃"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

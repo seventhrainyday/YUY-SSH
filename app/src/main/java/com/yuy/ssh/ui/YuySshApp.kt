@@ -270,7 +270,7 @@ private fun FloatingCapsuleBar(currentRoute: String?, onSelect: (Dest) -> Unit) 
                 Dest.entries.forEach { dest ->
                     val selected = currentRoute == dest.route
                     val indicator by androidx.compose.animation.animateColorAsState(
-                        if (selected) cs.primary.copy(alpha = if (com.yuy.ssh.ui.glass.LocalDarkScheme.current) 0.30f else 0.18f) else Color.Transparent,
+                        if (selected) cs.primaryContainer else Color.Transparent,
                         label = "navIndicator",
                     )
                     val scale by androidx.compose.animation.core.animateFloatAsState(
@@ -291,7 +291,7 @@ private fun FloatingCapsuleBar(currentRoute: String?, onSelect: (Dest) -> Unit) 
                         Icon(
                             dest.icon,
                             contentDescription = stringResource(dest.labelRes),
-                            tint = if (selected) cs.primary else cs.onSurfaceVariant,
+                            tint = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             modifier = Modifier.size(22.dp).then(
                                 Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
                             ),
@@ -301,7 +301,7 @@ private fun FloatingCapsuleBar(currentRoute: String?, onSelect: (Dest) -> Unit) 
                             Text(
                                 stringResource(dest.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
+                                color = cs.onPrimaryContainer,
                                 maxLines = 1,
                             )
                         }
