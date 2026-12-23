@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.QrCode2
@@ -40,6 +41,7 @@ fun ToolsScreen(
     onOpenProxies: () -> Unit = {},
     onOpenIdentities: () -> Unit = {},
     onOpenQrImport: () -> Unit = {},
+    onOpenAuthCenter: () -> Unit = {},
     viewModel: ToolsViewModel = hiltViewModel(),
 ) {
     val counts by viewModel.counts.collectAsStateWithLifecycle()
@@ -51,6 +53,7 @@ fun ToolsScreen(
         onOpenProxies = onOpenProxies,
         onOpenIdentities = onOpenIdentities,
         onOpenQrImport = onOpenQrImport,
+        onOpenAuthCenter = onOpenAuthCenter,
     )
 }
 
@@ -64,6 +67,7 @@ fun ToolsContent(
     onOpenProxies: () -> Unit = {},
     onOpenIdentities: () -> Unit = {},
     onOpenQrImport: () -> Unit = {},
+    onOpenAuthCenter: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -73,6 +77,11 @@ fun ToolsContent(
         )
         com.yuy.ssh.ui.glass.GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Column {
+                ToolRow(
+                    Icons.Filled.AccountCircle, "认证中心", "身份 / 密钥 / 证书 / 密码，一处管理",
+                    badge = "6A", onClick = onOpenAuthCenter,
+                )
+                HorizontalDivider()
                 ToolRow(
                     Icons.Filled.Code, "命令片段", "分类保存、一键发送",
                     badge = "${counts.snippets} 条", onClick = onOpenSnippets,

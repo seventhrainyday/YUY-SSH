@@ -6,7 +6,10 @@ import android.content.Intent
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.dao.AuthDao
+import com.yuy.ssh.data.dao.IdentityDao
 import com.yuy.ssh.data.dao.KnownHostDao
+import com.yuy.ssh.data.entity.AuthMethod
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.entity.ConnectionEntity
 import com.yuy.ssh.data.entity.ForwardType
@@ -61,6 +64,8 @@ class SessionManager @Inject constructor(
     private val snippetRepository: SnippetRepository,
     private val appSettings: AppSettings,
     private val knownHostDao: KnownHostDao,
+    private val authDao: AuthDao,
+    private val identityDao: IdentityDao,
     private val secretsStore: SecretsStore,
     @ApplicationContext private val context: Context,
 ) {
@@ -540,11 +545,34 @@ class SessionManager @Inject constructor(
         val secret = connection.credentialAlias?.let { secretsStore.get(it) }
         val proxy = connection.proxyId?.let { loadProxyConfig(it) }
         val jumps = repo.getJumpIds(connection.id).mapNotNull { loadHop(it) }
+        // 6A 认证中心：主机选了"身份"时，用户名/认证方式都以身份为准（改身份一处、全主机生效）
+        val identity = connection.authIdentityId?.let { authDao.getIdentity(it) }
+        var username = connection.username
+        var auth = authFor(connection.authType, secret)
+        if (identity != null) {
+            if (identity.username.isNotBlank()) username = identity.username
+            auth = when (identity.method) {
+                AuthMethod.PASSWORD -> {
+                    val pwAlias = identity.passwordId?.let { authDao.getPassword(it) }?.secretAlias
+                    SshAuth.Password(pwAlias?.let { secretsStore.get(it) } ?: "")
+                }
+                AuthMethod.KEY -> {
+                    val keyAlias = identity.keyId?.let { identityDao.getById(it) }?.secretAlias
+                    SshAuth.PrivateKey(keyAlias?.let { secretsStore.get(it) } ?: "")
+                }
+                AuthMethod.CERT -> {
+                    // 证书 + 配对私钥：用配对私钥登录（OpenSSH 证书本身由服务器按 CA 校验）
+                    val keyAlias = identity.certId?.let { authDao.getCertificate(it) }?.keyId
+                        ?.let { identityDao.getById(it) }?.secretAlias
+                    SshAuth.PrivateKey(keyAlias?.let { secretsStore.get(it) } ?: "")
+                }
+            }
+        }
         return SshConnectConfig(
             host = connection.host,
             port = connection.port,
-            username = connection.username,
-            auth = authFor(connection.authType, secret),
+            username = username,
+            auth = auth,
             cols = session.emulator.dimensions.columns,
             rows = session.emulator.dimensions.rows,
             proxy = proxy,

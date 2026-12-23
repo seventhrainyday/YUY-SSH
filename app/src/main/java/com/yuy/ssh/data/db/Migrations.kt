@@ -36,3 +36,34 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE `connections` ADD COLUMN `autoRunSnippets` INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/**
+ * v6 -> v7 (6A 认证中心): auth_identities (身份) / certificates (证书) / password_entries (密码条目)
+ * + connections.authIdentityId（可选，引用身份）。存量数据不动。
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `auth_identities` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `username` TEXT NOT NULL, `method` TEXT NOT NULL, " +
+                "`keyId` INTEGER, `certId` INTEGER, `passwordId` INTEGER, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `certificates` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `certPublicKey` TEXT NOT NULL, `keyId` INTEGER, " +
+                "`keyType` TEXT NOT NULL, `principals` TEXT NOT NULL, " +
+                "`validAfter` INTEGER NOT NULL, `validBefore` INTEGER NOT NULL, " +
+                "`fingerprint` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `password_entries` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `username` TEXT NOT NULL, `secretAlias` TEXT, " +
+                "`note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+        )
+        db.execSQL("ALTER TABLE `connections` ADD COLUMN `authIdentityId` INTEGER")
+    }
+}

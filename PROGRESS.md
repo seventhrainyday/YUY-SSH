@@ -54,6 +54,11 @@
 - 六类连接：见 §14 表。
 - 遗留（仍未做）：Alpine、IPv6-only、HTTP 代理流量确认、搜狗输入法、真机（物理机）验收、捏合/顶边上滑。
 
+## 阶段六（进行中）
+- 6A 已做：认证中心四类（身份/密钥/证书/密码）+ 主机选身份 + 连接按身份解析（DB v7，MIGRATION_6_7，测试 184/0，截图 1.9.0-6a-*）。
+- 6A 未完：备份/同步含认证数据、主机页证书 7 天徽标、连接测试用指定身份、私钥导出（生物识别）、证书真正上送 JSch。
+- 6B WebDAV 同步、6C mosh/Agent 转发/ssh config 导入、6D SFTP 双栏/在线编辑/小部件片段/性能对比：未开始。
+
 ## 下一步（按顺序）
 1. ~~桌面小部件（Glance）~~ — 1.7.4 已做（`e98c95a`），Redroid 实测见 DEVICE-ACCEPTANCE §9。
 2. ~~release 包完整冒烟~~ — 1.7.4 已做（DEVICE-ACCEPTANCE §10）：空态/新建主机/TOFU/终端 ls/SFTP 列表/备份导出+导入 均通过；Glance provider 在 R8 后保留。
@@ -77,7 +82,7 @@
 - **备份要求（重要）**：把 `yuy-ssh-release.jks` 和 `keystore.properties` 复制到**至少两个离机位置**
   （密码管理器 / 加密 U 盘 / 离线备份）；**绝不进 git**。
   这把钥匙丢了 → 已装的 App 无法被新版覆盖，只能卸载重装（丢数据）。
-- 版本：**1.8.2 / versionCode 37**（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
+- 版本：**1.9.0 / versionCode 38**（阶段六 6A 认证中心）（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
 
 ## 1.8.1 紧急修复：release 包签名
 - 1.8.0 发出去的 5 个 APK 没有签名（无 v1/v2/v3 块）→ 真机装报「解析软件包时出现问题 (33) packageInfo is null」。

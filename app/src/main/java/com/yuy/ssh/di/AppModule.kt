@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.yuy.ssh.data.crypto.Cipher
 import com.yuy.ssh.data.crypto.KeystoreCipher
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.dao.AuthDao
 import com.yuy.ssh.data.dao.ConnectionDao
 import com.yuy.ssh.data.dao.GroupDao
 import com.yuy.ssh.data.dao.IdentityDao
@@ -17,6 +18,7 @@ import com.yuy.ssh.data.dao.TagDao
 import com.yuy.ssh.data.db.AppDatabase
 import com.yuy.ssh.data.db.MIGRATION_4_5
 import com.yuy.ssh.data.db.MIGRATION_5_6
+import com.yuy.ssh.data.db.MIGRATION_6_7
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -32,7 +34,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
 
     @Provides fun provideConnectionDao(db: AppDatabase): ConnectionDao = db.connectionDao()
@@ -44,6 +46,7 @@ object AppModule {
     @Provides fun provideSnippetDao(db: AppDatabase): SnippetDao = db.snippetDao()
     @Provides fun providePortForwardDao(db: AppDatabase): PortForwardDao = db.portForwardDao()
     @Provides fun provideIdentityDao(db: AppDatabase): IdentityDao = db.identityDao()
+    @Provides fun provideAuthDao(db: AppDatabase): AuthDao = db.authDao()
 
     @Provides
     @Singleton

@@ -212,6 +212,7 @@ fun YuySshApp() {
                     onOpenProxies = { navController.navigate("proxies") },
                     onOpenIdentities = { navController.navigate("identities") },
                     onOpenQrImport = { navController.navigate("qr-import") },
+                    onOpenAuthCenter = { navController.navigate("auth-center") },
                 )
             }
             composable(Dest.Settings.route) {
@@ -228,6 +229,12 @@ fun YuySshApp() {
             }
             composable("identities") {
                 IdentitiesScreen(onBack = { navController.popBackStack() })
+            }
+            composable("auth-center") {
+                com.yuy.ssh.ui.auth.AuthCenterScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenIdentities = { navController.navigate("identities") },
+                )
             }
             composable("qr-import") {
                 QrImportScreen(

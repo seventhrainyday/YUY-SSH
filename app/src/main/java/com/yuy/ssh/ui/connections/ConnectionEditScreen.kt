@@ -172,7 +172,29 @@ private fun BasicTab(
 
 @Composable
 private fun AuthTab(state: ConnectionEditUiState, viewModel: ConnectionEditViewModel) {
-    SectionLabel("认证方式")
+    SectionLabel("身份（认证中心，优先）")
+    if (state.authIdentities.isEmpty()) {
+        Text("还没有身份：到 工具 → 认证中心 新建（名称 + 用户名 + 认证方式）。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(selected = state.authIdentityId == null, onClick = { viewModel.update { it.copy(authIdentityId = null) } },
+                label = { Text("不用身份") })
+            state.authIdentities.forEach { idt ->
+                FilterChip(selected = state.authIdentityId == idt.id,
+                    onClick = { viewModel.update { it.copy(authIdentityId = idt.id) } },
+                    label = { Text(idt.name) })
+            }
+        }
+    }
+    val picked = state.authIdentities.firstOrNull { it.id == state.authIdentityId }
+    if (picked != null) {
+        Text("将使用身份「${picked.name}」：用户名 ${picked.username.ifBlank { "—" }}；下面的单机认证字段会被忽略。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    SectionLabel("或：单机认证（兼容旧方式）")
     AuthTypeRow(state.authType) { v -> viewModel.update { it.copy(authType = v) } }
     SecretField(state) { v -> viewModel.update { it.copy(secret = v) } }
     if (state.authType == AuthType.PRIVATE_KEY) {

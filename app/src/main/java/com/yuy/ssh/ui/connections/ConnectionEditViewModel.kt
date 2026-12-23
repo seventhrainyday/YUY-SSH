@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.entity.AuthIdentityEntity
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.entity.GroupEntity
 import com.yuy.ssh.data.entity.ProxyEntity
@@ -11,6 +12,7 @@ import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.data.model.ConnectionWithTags
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.data.dao.AuthDao
 import com.yuy.ssh.data.dao.KnownHostDao
 import com.yuy.ssh.ssh.ConnectionConfigFactory
 import com.yuy.ssh.ssh.ConnectionTester
@@ -44,6 +46,8 @@ data class ConnectionEditUiState(
     val groupName: String = "",
     val tagNames: String = "",
     val proxyId: Long? = null,
+    val authIdentityId: Long? = null,
+    val authIdentities: List<AuthIdentityEntity> = emptyList(),
     val jumpIds: Set<Long> = emptySet(),
     val postLoginCommand: String = "",
     val vendor: String = "",
@@ -70,6 +74,7 @@ class ConnectionEditViewModel @Inject constructor(
     private val secretsStore: SecretsStore,
     private val configFactory: ConnectionConfigFactory,
     private val knownHostDao: KnownHostDao,
+    private val authDao: AuthDao,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -142,6 +147,9 @@ class ConnectionEditViewModel @Inject constructor(
             repo.observeProxies().collect { p -> _state.update { it.copy(proxies = p) } }
         }
         viewModelScope.launch {
+            authDao.observeIdentities().collect { list -> _state.update { it.copy(authIdentities = list) } }
+        }
+        viewModelScope.launch {
             repo.observeConnections().collect { conns ->
                 _state.update { s ->
                     s.copy(otherConnections = conns.filter { it.connection.id != editId })
@@ -170,6 +178,7 @@ class ConnectionEditViewModel @Inject constructor(
                 groupName = groupName,
                 tagNames = existing.tags.joinToString(", ") { t -> t.name },
                 proxyId = c.proxyId,
+                authIdentityId = c.authIdentityId,
                 jumpIds = jumps.toSet(),
                 postLoginCommand = c.postLoginCommand,
                 vendor = c.vendor,
@@ -212,6 +221,7 @@ class ConnectionEditViewModel @Inject constructor(
                     authType = s.authType,
                     secret = s.secret,
                     proxyId = s.proxyId,
+                    authIdentityId = s.authIdentityId,
                     jumpIds = s.jumpIds.toList(),
                     postLoginCommand = s.postLoginCommand,
                     vendor = s.vendor,

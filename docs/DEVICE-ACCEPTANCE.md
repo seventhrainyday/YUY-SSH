@@ -236,3 +236,31 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
   `1.8.2-shadow-light-hosts.png`、`1.8.2-shadow-light-settings.png`；
   深色回归：`1.8.2-shadow-dark-terminal.png` / `-dark-hosts.png` / `-dark-settings.png`（与 1.7.5 一致，无异常）。
   目视：浅色终端框/主机卡/FAB 无一圈灰影，卡片仅 1dp 主色描边 + 极淡贴边投影。
+
+
+## 17. 阶段六 6A 认证中心（1.9.0，Redroid 13 x86_64）
+
+做了（独立提交，DB v6→v7）：
+- 新增 `auth_identities`(身份) / `certificates`(证书) / `password_entries`(密码条目) 三表 + `connections.authIdentityId`（MIGRATION_6_7，存量数据不动）。
+- 工具页第一张卡片「认证中心」→ 四个 Tab：身份 / 密钥 / 证书 / 密码（`ui/auth/AuthCenterScreen.kt`）。
+  - 身份：名称 + 用户名 + 认证方式（密码/密钥/证书）→ 指向密码条目/密钥/证书；列表显示「被 N 台主机使用」；
+    删除被引用身份时弹窗列出受影响主机名，确认后解绑并删除。
+  - 密钥：列表（类型 + SHA256 指纹 + 复制公钥），新建支持 ed25519 / RSA / ECDSA（可选口令）、导入私钥（含带口令）。
+  - 证书：导入 `*-cert.pub`（`ssh/SshCert.kt` 解析 key id / principals / valid_after / valid_before / SHA256），
+    选择配对私钥；列表显示 principal、有效期、状态（已过期 / 即将到期 ≤7 天 / 有效）。
+  - 密码：名称 + 用户名 + 密码（密文入 SecretsStore）；「查看」需应用锁 PIN（未启用应用锁则提示并允许，见注意）。
+- 主机编辑页 认证 Tab：最上面「身份（认证中心，优先）」chips（不用身份 / 各身份），保留下面的单机密码/私钥兼容旧方式。
+- SessionManager：连接时若 `authIdentityId` 非空 → 用户名/认证方式以身份为准（密码→密码条目、密钥→私钥、证书→配对私钥）。
+- 单测 184 / 0 failed（新增 `SshCertTest` 3 例：ed25519 证书解析 / 非法输入 / 过期分组；迁移测试补 MIGRATION_6_7）。
+
+截图：`1.9.0-6a-auth-identity.png` · `-auth-keys.png` · `-auth-certs.png` · `-host-pick-identity.png` · `-auth-identity-used.png`
+（身份「id-demo」→ 密码「pw-demo」，绑定主机 upgrade-test 后显示「被 1 台主机使用」；证书 c-demo@host 显示「即将到期」）。
+
+未做 / 待确认（如实）：
+- 备份/同步包含认证数据：**未做**（BackupCodec/BackupManager 还没加这三张表）。
+- 主机页「证书到期前 7 天徽标」：**未做**（目前只在认证中心证书列表显示「即将到期」）。
+- 证书登录：JSch 用配对私钥登录（没有把 OpenSSH 证书发给服务器），带 CA 的服务器需后续验证/适配。
+- 「连接测试能测指定身份」：未做（ConnectionTester 仍走单机字段；选了身份时测试可能不同步）。
+- 私钥导出：未做（只有公钥复制；私钥永不明文导出 + 生物识别验证未实现）。
+- 密码「查看」在未启用应用锁时只提示不拦截；指纹验证未接 BiometricPrompt。
+- 6B（WebDAV 同步）/ 6C（mosh、Agent 转发、ssh config 导入）/ 6D（SFTP 双栏、在线编辑、小部件片段、性能对比）尚未开始。

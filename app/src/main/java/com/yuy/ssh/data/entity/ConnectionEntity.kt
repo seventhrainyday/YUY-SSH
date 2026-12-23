@@ -21,6 +21,8 @@ data class ConnectionEntity(
     val credentialAlias: String? = null,
     val proxyId: Long? = null,
     val identityId: Long? = null,
+    /** 6A 认证中心：引用的身份（AuthIdentityEntity.id）；非空时优先于 username/authType/credentialAlias。 */
+    val authIdentityId: Long? = null,
     val postLoginCommand: String = "",
     val vendor: String = "",
     val region: String = "",
