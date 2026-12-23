@@ -32,7 +32,7 @@
 - 5D：`shortcut/AppShortcuts.kt`（动态快捷方式）、`ui/PendingNav.kt`（`openTerminalId`）、`session/SessionManager.kt`（OSC52 `writeClipboard`、日志 `startLogging/stopLogging/stripAnsi`、鼠标 `sendSpecial` 序列）。
 
 ## 进行中（1.7.1 真机热修）
-- 1.7.1 设备复验**未完成**：模拟器（Redroid）已重建主机 `release-smoke`（127.0.0.1:2222 / demo），但自动化脚本点击主机卡片打开终端未成功（列表停在主机页）；需要手动进终端截图确认 MOTD 首行 W、提示符、行尾 guides/setup-alpine 完整、键盘栏不与手势条重叠。
+- 1.7.1 设备复验：**Redroid 已通过**（`docs/screenshots/hotfix-1.7.1-terminal.png`：首行/提示符/行尾完整、键盘栏在导航条之上）。物理真机（420dpi+）待用户复验。
 - 待补：终端裁切截图回归测试（80 列重复字符 + 首尾标记 × 字号/字距/行高组合）。
 
 ## 下一步（按顺序）
