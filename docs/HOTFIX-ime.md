@@ -54,3 +54,10 @@
 - 模拟器已装 3 个输入法：AOSP LatinIME、Gboard、Trime v3.3.13（`com.osfans.trime/.ime.core.TrimeInputMethodService`，x86_64 release APK 从 GitHub 官方 release 下载安装，`ime enable/set` 生效）。
 - **未解决问题**：把默认输入法切到 Trime 后进入终端，应用画面变为空白（只剩壁纸渐变；uiautomator 仅见时间，无 crash，MainActivity 仍 resumed）；切回 LatinIME 并 force-stop 重启后 UI 正常。怀疑是 Trime 键盘窗口覆盖/其 IME inset 异常导致布局塌陷；已加防御性 clamp（`imeExtra ≤ screenHeightDp − 240dp`），**未能解决**，根因待查。
 - 结论：Gboard/LatinIME 下 IME 布局正常（见上文双子输入法记录 + 截图）；Trime 兼容性记为已知问题。
+
+### Trime 空白问题追加诊断（1.7.1，未解决）
+- `dumpsys input_method`：`mCurMethodId=com.osfans.trime/.ime.core.TrimeInputMethodService`，`mWindowVisible=true`，但 `Last computed insets: contentTopInsets=0 visibleTopInsets=0`（IME 未实际显示）；
+- `dumpsys window windows`：无 Trime 窗口条目，仅 `com.yuy.ssh/MainActivity` `isVisible=true mObscured=false`；
+- logcat：`InputMethodManager: showSoftInput() view=org.connectbot.terminal.ImeInputView ... 0,0-2,2 ... reason=SHOW_SOFT_INPUT_BY_INSETS_API`；uiautomator 里 Trime `inputArea` bounds 高度 0，且 `com.yuy.ssh` 的窗口子树全部 `Skipping invisible child ... visible=false`（所以画面空白）；
+- 结论：无 crash；空白发生在 Trime 作为默认输入法、终端请求软键盘之后。根因未定（Trime 自身窗口高度 0 / 其窗口 inset 交互导致 Compose 窗口子树不可见）。切回 LatinIME + force-stop 重启即恢复。
+- 下一步排查方向：在 `TerminalScreen` 去掉 `WindowInsets.ime` 手动 padding 试验；或分别在 hosts 页/设置页用 Trime 弹键盘（无 Terminal）复现，判断是 Trime 窗口问题还是 terminal ImeInputView 交互。
