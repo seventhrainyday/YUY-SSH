@@ -9,6 +9,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.lock.AppLockManager
 import com.yuy.ssh.ui.PendingNav
@@ -71,6 +73,14 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // 5D: refresh the home-screen widget after host data may have changed.
+        lifecycleScope.launch {
+            com.yuy.ssh.widget.HostsWidgetUpdater.refresh(applicationContext)
+        }
     }
 
     private fun handleIntent(i: Intent?) {

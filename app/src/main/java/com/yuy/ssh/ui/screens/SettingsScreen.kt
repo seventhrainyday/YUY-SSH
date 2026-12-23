@@ -248,6 +248,15 @@ fun SettingsScreen(
         }
 
         SettingsGroup("关于") {
+            SettingsRow("添加主屏幕小部件", "收藏 / 最近主机") {
+                val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
+                val provider = android.content.ComponentName(ctx, com.yuy.ssh.widget.HostsWidgetReceiver::class.java)
+                if (mgr.isRequestPinAppWidgetSupported) {
+                    mgr.requestPinAppWidget(provider, null, null)
+                } else {
+                    android.widget.Toast.makeText(ctx, "当前桌面不支持一键添加小部件", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             SettingsRow("版本", versionName) {}
             message?.let {
                 Text(

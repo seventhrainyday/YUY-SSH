@@ -60,3 +60,7 @@ Backdrop blur (glass bars) in the glass material system (5B). Used with graceful
 ## Fonts (app/src/main/res/font) — SIL Open Font License 1.1
 
 JetBrains Mono (JetBrains), Fira Code (tonsky), Cascadia Code (Microsoft). Bundled for the terminal font picker (5C).
+
+## androidx.glance:glance-appwidget:1.1.1 — Apache-2.0
+
+Home-screen widget (5D). Depends on glance (Apache-2.0) + appwidget protobuf (Apache-2.0).

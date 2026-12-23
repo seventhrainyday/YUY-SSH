@@ -42,6 +42,10 @@ interface ConnectionDao {
     @Query("UPDATE connections SET lastUsedAt = :now WHERE id = :id")
     suspend fun touchLastUsed(id: Long, now: Long)
 
+    /** 5D widget: favorites first, then most-recently-used, capped. */
+    @Query("SELECT * FROM connections ORDER BY isFavorite DESC, COALESCE(lastUsedAt, 0) DESC, name ASC LIMIT :limit")
+    suspend fun topHostsForWidget(limit: Int): List<ConnectionEntity>
+
     @Query("UPDATE connections SET identityId = :identityId, updatedAt = :now WHERE id = :id")
     suspend fun setIdentity(id: Long, identityId: Long?, now: Long)
 

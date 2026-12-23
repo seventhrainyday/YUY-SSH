@@ -116,3 +116,10 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 | 9 | 设置开关 | 设置页：智能拼接 / 可点元素识别 / 剪贴板历史 三开关 + 「清空剪贴板历史」 | 见 SettingsScreen（未单独截图） |
 
 未截图/未覆盖（如实记录）：Toast 之外的震动反馈未验证；「搜索选中文本」只做过编译期验证；「复制当前屏 / 复制全部 scrollback」与「复制上一条」同一 helper（单测覆盖 smartJoin / 提示符切分），未单独截图。
+
+## 9. 桌面小部件（Glance，1.7.4）— Redroid Android 13 实测
+
+- 安装 debug 1.7.4 后 `dumpsys appwidget` 出现 provider `com.yuy.ssh/.widget.HostsWidgetReceiver`（min 170×110dp，updatePeriod 30 分钟，widgetCategory home_screen）。
+- 路径：设置 →「关于」→「添加主屏幕小部件」→ 系统「ADD TO HOME SCREEN」确认框（`1.7.4-widget-pin-dialog.png`）→ 桌面出现小部件（`1.7.4-widget-home.png`，显示 openssh-22022 / release-smoke 两台，收藏优先）。
+- 点 release-smoke 一行 → 直接进入该主机终端，状态「已连接」（`1.7.4-widget-open-terminal.png`）。
+- 未验证：真机桌面（不同启动器）、小部件尺寸拖拽调整、数据变更后自动刷新（`MainActivity.onStart` 调 updateAll，未单独验证）。
