@@ -32,6 +32,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 6D: 小部件片段点击 → 透明 Activity 复制命令到剪贴板 -->
+        <activity
+            android:name=".widget.WidgetCopyActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".service.TransferService"
             android:exported="false"

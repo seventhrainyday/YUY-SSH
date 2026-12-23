@@ -37,6 +37,15 @@ data class SftpEdit(
 
 data class UploadPlan(val name: String, val targetPath: String, val exists: Boolean)
 
+/** 6D 双栏：第二栏（右栏）的状态。 */
+data class SftpPane(
+    val path: String = "/",
+    val entries: List<SftpEntry> = emptyList(),
+    val loading: Boolean = false,
+    val selection: Set<String> = emptySet(),
+    val error: String? = null,
+)
+
 data class SftpUiState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
@@ -55,6 +64,11 @@ data class SftpUiState(
     val detail: SftpEntry? = null,
     val edit: SftpEdit? = null,
     val sharePath: String? = null,
+    /** 6D：双栏模式（同一连接两个目录，可互相复制/移动文件）。 */
+    val dual: Boolean = false,
+    val second: SftpPane = SftpPane(),
+    /** 双栏复制/移动进行中的提示（null = 空闲）。 */
+    val busy: String? = null,
 )
 
 @HiltViewModel
@@ -68,6 +82,7 @@ class SftpViewModel @Inject constructor(
     private val connectionId: Long = savedStateHandle.get<Long>("connectionId") ?: 0L
     private var session: SftpSession? = null
     private var all: List<SftpEntry> = emptyList()
+    private var secondAll: List<SftpEntry> = emptyList()
 
     private val _state = MutableStateFlow(SftpUiState())
     val state: StateFlow<SftpUiState> = _state.asStateFlow()
@@ -245,6 +260,136 @@ class SftpViewModel @Inject constructor(
             } catch (ex: Throwable) {
                 _state.update { it.copy(error = errText(ex), errorDetail = errDetail(ex)) }
             }
+        }
+    }
+
+    // ---- 6D 双栏 ----
+    fun toggleDual() {
+        val cur = _state.value
+        if (cur.dual) {
+            _state.update { it.copy(dual = false, second = SftpPane(), busy = null) }
+        } else {
+            val start = cur.path.ifBlank { cur.home }
+            _state.update { it.copy(dual = true, second = SftpPane(path = start)) }
+            loadSecond(start)
+        }
+    }
+
+    private fun loadSecond(path: String) {
+        viewModelScope.launch {
+            val s = session
+            if (s == null) {
+                _state.update { it.copy(second = it.second.copy(error = "未连接", loading = false)) }
+                return@launch
+            }
+            _state.update { it.copy(second = it.second.copy(path = path, loading = true, error = null)) }
+            try {
+                val list = withContext(Dispatchers.IO) { s.list(path) }
+                secondAll = list
+                val st = _state.value
+                _state.update {
+                    it.copy(
+                        second = it.second.copy(
+                            path = path,
+                            loading = false,
+                            entries = SftpFormat.filterAndSort(list, "", st.showHidden, st.sort, st.ascending),
+                            selection = emptySet(),
+                        )
+                    )
+                }
+            } catch (e: Throwable) {
+                _state.update { it.copy(second = it.second.copy(loading = false, error = errText(e))) }
+            }
+        }
+    }
+
+    fun secondNavigate(path: String) = loadSecond(path)
+    fun secondUp() = loadSecond(SftpFormat.parentOf(_state.value.second.path))
+    fun secondRefresh() = loadSecond(_state.value.second.path)
+    fun secondOpen(e: SftpEntry) {
+        if (e.isDir) loadSecond(e.path) else openForEdit(e)
+    }
+    fun secondToggleSelect(path: String) {
+        _state.update {
+            val sel = if (path in it.second.selection) it.second.selection - path else it.second.selection + path
+            it.copy(second = it.second.copy(selection = sel))
+        }
+    }
+    fun secondSelectAll() = _state.update { it.copy(second = it.second.copy(selection = it.second.entries.map { e -> e.path }.toSet())) }
+    fun secondClearSelection() = _state.update { it.copy(second = it.second.copy(selection = emptySet())) }
+
+    /**
+     * 把某一栏选中的文件复制/移动到另一栏当前目录（同一 SFTP 会话）。
+     * 目录跳过并提示；目标同名自动改名 "name (1).ext"；完成后刷新两栏。
+     */
+    fun transferSelected(fromSecond: Boolean, move: Boolean) {
+        val st = _state.value
+        if (st.busy != null) return
+        val s = session ?: run { _state.update { it.copy(error = "未连接") }; return }
+        val srcEntries = if (fromSecond) st.second.entries else all
+        val sel = if (fromSecond) st.second.selection else st.selection
+        val picked = srcEntries.filter { it.path in sel }
+        if (picked.isEmpty()) return
+        val dstDir = if (fromSecond) st.path else st.second.path
+        val dstNames = (if (fromSecond) all else secondAll).map { it.name }.toMutableSet()
+        val verb = if (move) "移动" else "复制"
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "正在$verb…", error = null) }
+            var done = 0
+            var skippedDirs = 0
+            var failed: String? = null
+            for (e in picked) {
+                if (e.isDir) { skippedDirs++; continue }
+                var finalName = e.name
+                if (finalName in dstNames) finalName = uniqueName(finalName, dstNames)
+                try {
+                    withContext(Dispatchers.IO) {
+                        val buf = ByteArrayOutputStream()
+                        s.download(e.path, buf) { _, _ -> true }
+                        val bytes = buf.toByteArray()
+                        val dest = SftpFormat.joinPath(dstDir, finalName)
+                        s.upload(dest, ByteArrayInputStream(bytes), bytes.size.toLong()) { _, _ -> true }
+                        val size = runCatching { s.stat(dest).size }.getOrNull()
+                        if (size != null && size != bytes.size.toLong()) {
+                            throw IllegalStateException("校验失败：服务器 $size 字节 ≠ 本地 ${bytes.size} 字节")
+                        }
+                        if (move) s.delete(e.path)
+                    }
+                    dstNames += finalName
+                    done++
+                } catch (ex: Throwable) {
+                    failed = "${e.name}: ${errText(ex)}"
+                    break
+                }
+            }
+            val msg = buildString {
+                append("已$verb $done 个文件 → $dstDir")
+                if (skippedDirs > 0) append("（跳过 $skippedDirs 个目录）")
+                if (failed != null) append("；中断：$failed")
+            }
+            _state.update {
+                it.copy(
+                    busy = null,
+                    message = msg,
+                    error = if (failed != null) "部分失败：$failed" else null,
+                    selection = if (fromSecond) it.selection else emptySet(),
+                    second = if (fromSecond) it.second.copy(selection = emptySet()) else it.second,
+                )
+            }
+            loadDir(_state.value.path)
+            if (_state.value.dual) loadSecond(_state.value.second.path)
+        }
+    }
+
+    private fun uniqueName(name: String, taken: Set<String>): String {
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val cand = "$base ($i)$ext"
+            if (cand !in taken) return cand
+            i++
         }
     }
 

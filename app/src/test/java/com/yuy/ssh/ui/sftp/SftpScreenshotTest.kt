@@ -113,4 +113,34 @@ class SftpScreenshotTest {
         rule.waitForIdle()
         save("sftp-selection-dark.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
     }
+
+    @Test
+    fun sftp_dual_pane_dark() {
+        // 6D: 双栏渲染（左栏选中两个文件，右栏在 /etc）
+        val right = SftpPane(
+            path = "/etc",
+            entries = SftpFormat.filterAndSort(
+                listOf(
+                    SftpEntry("nginx", "/etc/nginx", isDir = true, size = 0, modifiedAt = 1_733_000_000_000),
+                    SftpEntry("hosts", "/etc/hosts", isDir = false, size = 220, modifiedAt = 1_733_000_000_000),
+                    SftpEntry("ssh", "/etc/ssh", isDir = true, size = 0, modifiedAt = 1_733_000_000_000),
+                ),
+                query = "", showHidden = false, sort = SftpSort.NAME, ascending = true,
+            ),
+        )
+        val st = sampleState().copy(
+            dual = true,
+            selection = setOf("/home/deploy/app.log"),
+            second = right,
+        )
+        rule.setContent {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SftpDualContent(state = st)
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("sftp-dual-dark.png") { rule.onRoot().captureToImage().asAndroidBitmap() }
+    }
 }

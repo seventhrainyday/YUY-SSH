@@ -91,7 +91,8 @@ class ForwardIntegrationTest {
             assertTrue("socks port should be bound", socksPort > 0)
 
             Socket("127.0.0.1", socksPort).use { s ->
-                s.soTimeout = 5000
+                // 负载高时（并行 gradle/设备）5s 偶发超时，放宽到 15s
+                s.soTimeout = 15000
                 val out = s.getOutputStream()
                 val inp = s.getInputStream()
 

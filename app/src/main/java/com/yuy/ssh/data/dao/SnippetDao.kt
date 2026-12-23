@@ -13,6 +13,10 @@ interface SnippetDao {
     @Query("SELECT * FROM snippets ORDER BY category ASC, sortOrder ASC, title ASC")
     fun observeAll(): Flow<List<SnippetEntity>>
 
+    /** 5D 小部件用：一次性取全部片段（按分类/排序）。 */
+    @Query("SELECT * FROM snippets ORDER BY category ASC, sortOrder ASC, title ASC")
+    suspend fun getAll(): List<SnippetEntity>
+
     @Insert
     suspend fun insert(snippet: SnippetEntity): Long
 

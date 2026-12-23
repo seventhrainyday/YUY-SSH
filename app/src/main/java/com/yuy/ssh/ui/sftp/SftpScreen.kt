@@ -4,9 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +45,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -95,6 +100,16 @@ data class SftpActions(
     val cancelTransfer: (Long) -> Unit = {},
     val retryTransfer: (Long) -> Unit = {},
     val removeTransfer: (Long) -> Unit = {},
+    // 6D 双栏
+    val toggleDual: () -> Unit = {},
+    val secondNavigate: (String) -> Unit = {},
+    val secondUp: () -> Unit = {},
+    val secondRefresh: () -> Unit = {},
+    val secondOpen: (SftpEntry) -> Unit = {},
+    val secondToggleSelect: (String) -> Unit = {},
+    val secondSelectAll: () -> Unit = {},
+    val secondClearSelection: () -> Unit = {},
+    val transferToOther: (fromSecond: Boolean, move: Boolean) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -190,9 +205,22 @@ fun SftpScreen(
         cancelTransfer = viewModel::cancelTransfer,
         retryTransfer = viewModel::retryTransfer,
         removeTransfer = viewModel::removeTransfer,
+        toggleDual = viewModel::toggleDual,
+        secondNavigate = viewModel::secondNavigate,
+        secondUp = viewModel::secondUp,
+        secondRefresh = viewModel::secondRefresh,
+        secondOpen = viewModel::secondOpen,
+        secondToggleSelect = viewModel::secondToggleSelect,
+        secondSelectAll = viewModel::secondSelectAll,
+        secondClearSelection = viewModel::secondClearSelection,
+        transferToOther = viewModel::transferSelected,
     )
 
-    SftpContent(state = state, transfers = transfers, actions = actions)
+    if (state.dual) {
+        SftpDualContent(state = state, transfers = transfers, actions = actions)
+    } else {
+        SftpContent(state = state, transfers = transfers, actions = actions)
+    }
 
     // ---- dialogs ----
     when (val d = dialog) {
@@ -299,6 +327,7 @@ fun SftpContent(
                 DropdownMenuItem(text = { Text("排序：名称") }, onClick = { moreMenu = false; actions.setSort(SftpSort.NAME) })
                 DropdownMenuItem(text = { Text("排序：大小") }, onClick = { moreMenu = false; actions.setSort(SftpSort.SIZE) })
                 DropdownMenuItem(text = { Text("排序：时间") }, onClick = { moreMenu = false; actions.setSort(SftpSort.TIME) })
+                DropdownMenuItem(text = { Text("双栏模式（左右互传）") }, onClick = { moreMenu = false; actions.toggleDual() })
             }
         }
 
@@ -690,4 +719,157 @@ private fun SftpHostKeyDialog(prompt: HostKeyPrompt, onAccept: () -> Unit, onRej
         confirmButton = { TextButton(onClick = onAccept) { Text(if (changed) "仍然信任" else "信任并继续") } },
         dismissButton = { TextButton(onClick = onReject) { Text("拒绝") } },
     )
+}
+
+// ---------------------------------------------------------------------------
+// 6D 双栏：同一连接两个目录，左右互传（复制 / 移动）
+// ---------------------------------------------------------------------------
+
+@Composable
+fun SftpDualContent(
+    state: SftpUiState,
+    transfers: List<TransferUi> = emptyList(),
+    actions: SftpActions = SftpActions(),
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = actions.onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
+            Text("SFTP · 双栏", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = actions.refresh) { Icon(Icons.Filled.Refresh, contentDescription = "刷新") }
+            TextButton(onClick = actions.toggleDual) { Text("单栏") }
+        }
+        state.error?.let { msg ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = actions.dismissError) { Text("关闭") }
+            }
+        }
+        state.message?.let {
+            Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
+        }
+        state.busy?.let { b ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(b, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (!state.connected && !state.connecting && state.error != null) {
+            TextButton(onClick = actions.reconnect) { Text("重试连接") }
+        }
+        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            DualPane(
+                path = state.path,
+                entries = state.entries,
+                selection = state.selection,
+                loading = state.loading || state.connecting,
+                onUp = actions.up,
+                onRefresh = actions.refresh,
+                onOpen = actions.open,
+                onToggleSelect = actions.toggleSelect,
+                onSelectAll = actions.selectAll,
+                onClearSelection = actions.clearSelection,
+                onCopy = { actions.transferToOther(false, false) },
+                onMove = { actions.transferToOther(false, true) },
+                modifier = Modifier.weight(1f),
+            )
+            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+            DualPane(
+                path = state.second.path,
+                entries = state.second.entries,
+                selection = state.second.selection,
+                loading = state.second.loading,
+                onUp = actions.secondUp,
+                onRefresh = actions.secondRefresh,
+                onOpen = actions.secondOpen,
+                onToggleSelect = actions.secondToggleSelect,
+                onSelectAll = actions.secondSelectAll,
+                onClearSelection = actions.secondClearSelection,
+                onCopy = { actions.transferToOther(true, false) },
+                onMove = { actions.transferToOther(true, true) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** 双栏窄列：深路径只显示末尾，保证能区分两栏目录。 */
+internal fun shortPath(path: String, max: Int = 16): String =
+    if (path.length <= max) path else "…" + path.takeLast(max - 1)
+
+@Composable
+private fun DualPane(
+    path: String,
+    entries: List<SftpEntry>,
+    selection: Set<String>,
+    loading: Boolean,
+    onUp: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpen: (SftpEntry) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxHeight()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onUp, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("↑") }
+            Text(
+                shortPath(path),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Filled.Refresh, contentDescription = "刷新", modifier = Modifier.size(18.dp))
+            }
+        }
+        if (selection.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("已选 ${selection.size}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("全选", style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onClearSelection, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("取消", style = MaterialTheme.typography.labelSmall) }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCopy, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("复制→", style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onMove, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("移动→", style = MaterialTheme.typography.labelSmall) }
+            }
+        }
+        if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (entries.isEmpty() && !loading) {
+            Text(
+                "（空目录）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            items(entries, key = { it.path }) { e ->
+                SftpRow(
+                    entry = e,
+                    selecting = true,
+                    selected = e.path in selection,
+                    onToggleSelect = { onToggleSelect(e.path) },
+                    onClick = { onOpen(e) },
+                    onLongClick = { onToggleSelect(e.path) },
+                )
+            }
+        }
+    }
 }

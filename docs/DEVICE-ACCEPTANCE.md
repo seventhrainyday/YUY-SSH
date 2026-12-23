@@ -430,3 +430,53 @@ ProxyJump 逐跳按「连接名或 host」匹配（含本次一起导入的主�
   Redroid 1.10.0（code 40）→ `adb install -r` 1.11.0（code 41）成功，原有 5 台主机 / 同步配置 / 认证中心数据保留。
 - 首次 1.11.0 构建在 App 内验证时发现「保存后自动同步无变化」→ 根因：`BackupManager.buildBackupData()` 漏传 `agentForwarding`（快照不含该字段，合并时本地=base）。
   修复后重建（20:43 的 release 包）并补 `AgentForwardingBackupTest`，上述 Redroid 结果均为修复后重建包的实测。
+
+
+## 20. 阶段六 6D（1.12.0 / code 42）：SFTP 双栏 + 小部件片段 + 性能对比（在线编辑为既有功能，复验）
+
+### 20.1 SFTP 双栏（同一连接两个目录，左右互传）
+
+实现：`SftpViewModel` 增加第二栏状态 `SftpPane`（path/entries/selection/loading）与 `dual`/`busy`；
+单栏会 → 菜单「双栏模式（左右互传）」→ 两栏初始同目录；每栏路径行（↑ / 路径尾部 / 刷新）+ 勾选（复选框或长按）→ 出现「复制→」「移动→」，
+把选中**文件**经现有 SFTP 会话 `download`→`upload` 到另一栏当前目录（上传后 `stat` 校验字节数；目标同名自动改名 `name (1).ext`；目录跳过并提示）；
+移动 = 复制成功再删源；完成后两栏一起刷新，提示「已复制 N 个文件 → /dir（跳过 M 个目录）」。UI：`SftpDualContent`/`DualPane`（`ui/sftp/SftpScreen.kt`），窄列深路径只显示尾部（`shortPath`）。
+说明：「本地 ↔ 远程」双栏需要 SAF 树/全盘存储权限，本轮没做；这里的两栏都是同一台服务器上的远端目录（用作远端目录间整理/搬文件）。
+
+- 单测：`SftpShortPathTest` 1 例；`SftpScreenshotTest.sftp_dual_pane_dark`（Robolectric 渲染截图 `docs/screenshots/sftp-dual-dark.png`）。
+- **Redroid 实测**（release 1.12.0；主机 `agent-real` → 文件（SFTP），真实 OpenSSH 9.2 22025，已为该 sshd 加 `Subsystem sftp`）：
+  - 单栏用搜索进 `/opt/data/zdual-src`（fs1.txt, fs2.txt）→ 菜单「双栏模式（左右互传）」→ 两栏都是 zdual-src；
+    右栏 `↑` 到 `/opt/data`、在右栏滚动找到 `zdual-dst` 点进去（空目录）。
+  - 左栏勾 fs1.txt → 「复制→」→ 提示 `已复制 1 个文件 → /opt/data/zdual-dst`，右栏立即出现 fs1.txt（`1.12.0-6d-dual-copy.png`）；
+    宿主机 `ls`：zdual-dst/fs1.txt 24B ✓，zdual-src/fs1.txt 仍在 ✓。
+  - 左栏勾 fs2.txt → 「移动→」→ 提示 `已移动 1 个文件 → /opt/data/zdual-dst`，右栏出现 fs2.txt、左栏不再有 fs2.txt（`1.12.0-6d-dual-move.png`）；
+    宿主机 `ls`：zdual-dst 有 fs1.txt+fs2.txt，zdual-src 只剩 fs1.txt ✓。
+
+### 20.2 在线编辑（既有功能，本轮复验）
+
+`SftpScreen` 长按/点文件 → `EditorDialog`（≤2MB、二进制拒开、保留换行、未保存提醒、保存 `upload` 回远端）。
+本轮复验：双栏里点左栏 fs1.txt 可打开编辑器（没改代码）；单测/截图沿用 1.1.0 以来既有项。
+
+### 20.3 小部件片段
+
+实现：`HostsWidget.kt` 增加「片段 · 点击复制」区（收藏片段优先，没有收藏取前 3 条：`pickWidgetSnippets`；受 `LocalSize` 高度控制条数）；
+点击 → `WidgetCopyActivity`（透明、无界面、exported=false）写剪贴板 + Toast「已复制片段：<标题>」→ 立刻 finish（Android 10+ 广播接收器不能写剪贴板，必须走前台 Activity）；
+`SnippetsViewModel` 保存/删除/改收藏后调用 `HostsWidgetUpdater.refresh` 刷新小部件；`SnippetDao.getAll()` 新增。
+- 单测：`WidgetSnippetTest` 2 例（收藏优先/回退前 3 条/截断；透明 Activity 写入剪贴板并 finish）。
+- Redroid：创建片段 `disk-usage` / 命令 `uptime`（60 个片段 0→1 ✓，见 20.3 备注）；**小部件在 Redroid 桌面放置未成功**：
+  设置→关于→「添加主屏幕小部件」在 1.12.0 上没弹系统确认框（`requestPinAppWidget` 未生效；5D 时同设备成功过，本轮 Launcher3 在并发操作下也没能通过长按→小部件→拖拽放上去），
+  所以「小部件里显示片段并点击复制」的**桌面真实呈现未验证**，只有上述 Robolectric 行为测试。已记入 README 限制。
+
+### 20.4 性能对比
+
+见 `docs/PHASE6D-perf.md`（`PerfBenchmarkTest`，`PERF|` 行）。摘要：PBKDF2 加/解密 64KB ≈119/118 ms（同步主要成本）；三路合并 300 主机 7 ms；
+BackupCodec 300 主机 1/2 ms；SFTP 过滤排序 5000 项 2 ms；真实 sshd `/usr/bin` 485 项列目录 42 ms；1MB 上传/下载各 4 ms（loopback）。
+未与 JuiceSSH/Termius 对比（无闭源 APK、无物理真机，不编数据）。
+
+### 20.5 单测与发版前置
+
+- 单测 **220 / 0 failed**（1.11.0 214；新增 6：`PerfBenchmarkTest` 2、`SftpScreenshotTest` 双栏 1、`SftpShortPathTest` 1、`WidgetSnippetTest` 2）。
+  说明：`ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 在全量跑时仍偶发 `Read timed out`（MINA sshd 进程内转发，负载高时；单跑 `--rerun-tasks` 2/2 通过；`soTimeout` 已从 5s 放宽到 15s）。
+- 发版前置（§15）：最终 5 个 release APK `apksigner verify` 通过，V2 证书 SHA-256 同 §19；Redroid 1.11.0 (41) → 1.12.0 (42) `adb install -r` 覆盖成功，数据保留（7 台主机 / 同步配置 / 认证中心 / 1 条片段）。
+- Redroid 冷启动（release 1.12.0，`am force-stop` 后 `am start -W`，两次）：`TotalTime` = **1662 ms / 1750 ms**（软件渲染，仅记录，无历史基线可比）。
+- 最终 1.12.0（21:39 构建，含 `shortPath`）装机后复验：主机 7 台 / 同步状态保留；`agent-real` → 文件（SFTP）→ 双栏 → 复制新建的 `zdual-src/fs3.txt` → 提示 `已复制 1 个文件 → /opt/data/zdual-dst`，
+  两栏路径显示 `…/data/zdual-src`、`…/data/zdual-dst`，宿主机 `ls` 见 zdual-dst/fs3.txt 22B ✓（`1.12.0-6d-dual-final.png`）。
