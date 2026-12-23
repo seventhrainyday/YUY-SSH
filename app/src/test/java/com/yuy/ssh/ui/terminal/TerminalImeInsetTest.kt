@@ -92,4 +92,17 @@ class TerminalImeInsetTest {
         rule.waitForIdle()
         assertTrue("normal IME inset must still reserve space, got ${got?.value}", got != null && got!!.value > 0f)
     }
+
+    /** Baidu IME is a legitimately tall keyboard: 775 px of 1280 px (60.5%) must still be accepted. */
+    @Test
+    fun tall_baidu_ime_inset_still_accepted() {
+        var got: androidx.compose.ui.unit.Dp? = null
+        rule.setContent {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
+                got = terminalImeExtraPadding(imeBottomPx = 775, navBottomPx = 96, windowHeightPx = 1280)
+            }
+        }
+        rule.waitForIdle()
+        assertTrue("tall (60.5%) IME inset must be accepted, got ${got?.value}", got != null && got!!.value > 0f)
+    }
 }

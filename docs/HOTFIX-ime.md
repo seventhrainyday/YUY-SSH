@@ -77,7 +77,7 @@
 
 ### 修复
 - `terminalImeExtraPadding(imeBottomPx, navBottomPx, windowHeightPx = 0)`：
-  `imeBottomPx <= 0` 返回 0；`imeBottomPx > windowHeightPx * 3/5`（超过窗口 60%）视为无效 inset 返回 0
+  `imeBottomPx <= 0` 返回 0；`imeBottomPx > windowHeightPx * 4/5`（超过窗口 80%）视为无效 inset 返回 0
   （Trime 未 setup 的 1232 = 96%；正常 Trime 676 = 53%、LatinIME 542 = 42% 都在阈值内）。`windowHeightPx` 传 `rootView.height`。
 - KeyboardBar 单行模式：`imeExtra > 0`（IME 打开）时不加 `navigationBarsPadding()` —— IME padding 已把我们顶到键盘上方，再扣一次导航栏就白丢 48dp。
 - 保留 `maxImeExtra = screenHeightDp − 240dp` 的兜底 clamp。
@@ -87,7 +87,13 @@
 - Trime 已 setup（ime=676）→ 终端 **5 行**（修前 2 行），提示符 + KeyboardBar 完整；Trime 键盘打 `ls` → commit `ls`（服务端 `RECV b'ls'`）→ Enter → `ran: ls` + 新提示符（`hotfix-1.7.2-trime-terminal-input.png`）。
 - LatinIME（ime=542）→ 终端 **10 行**（修前 7 行）；`ls` → `ran: ls`（`hotfix-1.7.2-latinime-terminal-input.png`）。
 - 服务端佐证（yuy_test_sshd.py）：`WINDOW_CHANGE 47 5`（Trime） / `47 10`（LatinIME）；`RECV b'ls'` + `b'\r'`。
-- 单测：**155 / 0 failed**；新增 `TerminalImeInsetTest.whole_window_ime_inset_is_ignored` / `normal_ime_inset_reserves_space`。
+- 单测：**156 / 0 failed**；新增 `TerminalImeInsetTest.whole_window_ime_inset_is_ignored` / `normal_ime_inset_reserves_space` / `tall_baidu_ime_inset_still_accepted`。
+
+### 阈值修正：百度输入法（60.5%）是合法高键盘
+- 百度输入法纯净版 IME inset = **775px / 1280 = 60.5%**，比 Gboard 51% / LatinIME 42% / Trime 53% 都高。
+  最初 `>窗口 60%` 阈值把它当无效 → imeExtra=0 → 终端不空白但 KeyboardBar 被键盘挡住。
+- 阈值改为 `>窗口 80%`（仍能滤掉 Trime 未 setup 的 1232=96%）→ 重测百度：3 行（`47 3`），提示符 + KeyboardBar 完整可见（`hotfix-1.7.2-baidu-terminal-input.png`）。
+- 新增单测 `tall_baidu_ime_inset_still_accepted`（775/1280 仍应保留间距）。
 
 ### 附带发现（Trime 自身，非本 App 问题）
 - Trime 3.3.13 首次安装后必须走它的 Setup 向导；**若没在「Keyboard Style → Themes」选过主题，键盘窗口是 720×1232 的空白窗（inset=1232）**，选「标准」后键盘正常（高 584px，inset 676）。

@@ -2,10 +2,10 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.7.2 / versionCode 31**（1.7.2：Trime 空白修复——忽略超过窗口 60% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.1、1.7.2 **均未打 GitHub release**（等真机复验后打）。
+- 版本：**1.7.2 / versionCode 31**（1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.1、1.7.2 **均未打 GitHub release**（等真机复验后打）。
 - 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
 - GitHub release：`v1.7.0` 已发布（Latest），5 个 ABI APK + notes（`/opt/data/workspace/release_notes_v1.7.0.md`）。
-- 测试基线：**155 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
+- 测试基线：**156 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
 - 阶段：5A、5B、5C 完成；5D 完成 6 项（OSC52、鼠标模式、会话日志、大屏分屏、动态快捷方式、命令面板），**只差桌面小部件（Glance）**。
 
 ## 构建/测试环境
@@ -37,13 +37,15 @@
 
 ## 1.7.2 Trime 空白修复（Redroid 已复验，详见 `docs/HOTFIX-ime.md` 末节）
 - 根因：Trime 未 setup 时上报 `WindowInsets.ime` = 1232px（整个窗口）→ `imeExtra` 被 clamp 到 328dp 仍把终端挤成 1 行（空白）；另有 IME 打开时 KeyboardBar 还叠 `navigationBarsPadding()`（多扣 48dp，Trime 下只剩 2 行）。
-- 修：`terminalImeExtraPadding(..., windowHeightPx)` 对 >窗口 60% 的 inset 返回 0；`imeExtra>0` 时 KeyboardBar 不加导航栏 padding。
+- 修：`terminalImeExtraPadding(..., windowHeightPx)` 对 >窗口 80% 的 inset 返回 0（含百度 60.5% 的合法高键盘）；`imeExtra>0` 时 KeyboardBar 不加导航栏 padding。
 - 复验：Trime 未 setup→22 行不空白；Trime 已 setup→5 行（原 2 行）；LatinIME→10 行（原 7 行）；两者都做了 `ls`→`ran: ls` 的终端输入截图（`docs/screenshots/hotfix-1.7.2-*`）。单测 155/0。
 - 模拟器现装 **debug 1.7.2（x86_64）**，host `release-smoke`（demo@127.0.0.1:2222），默认输入法切换用 `ime set`。
 - 多输入法矩阵 + 六类连接实测：见 `docs/DEVICE-ACCEPTANCE.md` 第 7 节（只写实际做过的）。要点：
   LatinIME/Gboard/Trime 终端输入 `ls`→`ran: ls` 通过；M1（Debian 13 真实 OpenSSH 9.2，非 root 公钥认证）通过、
   M5 一级 ProxyJump 通过（跳板=OpenSSH 22022）、M6 SOCKS5 通过（本地 socks5 11080）；M2 Alpine / M4 IPv6-only 未测；
-  M3 只验非标端口 22022；HTTP 代理、搜狗/百度/讯飞未测。测试 sshd 仍在 `127.0.0.1:2222`（`sshd-venv`），
+  M3 只验非标端口 22022；HTTP 代理、讯飞未测。
+  追加输入法（用户给的两个 APK）：百度输入法纯净版 ✓（ls→ran: ls，ime 775px/60.5% → 阈值改 80% 后 3 行+KeyboardBar 可见）；
+  搜狗输入法（小米版）键盘/布局 ✓（8 行）但 **终端输入未验证**（9 键在 TYPE_NULL 无候选，开组合输入后键盘不再弹）。测试 sshd 仍在 `127.0.0.1:2222`（`sshd-venv`），
   real-OpenSSH 在 22022、socks5 在 11080（adb reverse 已配）——重启模拟器后需重配。
 
 ## 下一步（按顺序）

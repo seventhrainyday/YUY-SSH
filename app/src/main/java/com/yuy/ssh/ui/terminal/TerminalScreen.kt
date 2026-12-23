@@ -1063,6 +1063,6 @@ fun terminalImeExtraPadding(
 ): androidx.compose.ui.unit.Dp {
     val density = LocalDensity.current
     if (imeBottomPx <= 0) return 0.dp
-    if (windowHeightPx > 0 && imeBottomPx > windowHeightPx * 3 / 5) return 0.dp
+    if (windowHeightPx > 0 && imeBottomPx > windowHeightPx * 4 / 5) return 0.dp
     return with(density) { (imeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
 }

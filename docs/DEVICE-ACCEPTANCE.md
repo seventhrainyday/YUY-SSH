@@ -67,8 +67,15 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 | AOSP LatinIME | 系统自带 | 10 行，提示符 + KeyboardBar 可见 | 点键盘 `ls` → `ran: ls`（服务端 `RECV b'ls'`） | 通过 `hotfix-1.7.2-latinime-terminal-input.png` |
 | Gboard | 13 | 6 行 | 点键盘 `ls` → `ran: ls`（Enter 用 keyevent 66 触发） | 通过 `hotfix-1.7.2-gboard-terminal-input.png` |
 | Trime | 3.3.13 | 5 行（setup + 「标准」主题后） | 点键盘 `ls` → `ran: ls` | 通过 `hotfix-1.7.2-trime-terminal-input.png` |
-| 搜狗 / 百度 / 讯飞 | — | — | — | **未测**（模拟器未安装） |
+| 百度输入法纯净版 | 10.13.0.23 `com.baidu.input` | 3 行（ime=775px，阈值改 80% 后）；提示符 + KeyboardBar 可见 | 英文键盘点 `ls` → `ran: ls`（`RECV b'ls'`） | 通过 `hotfix-1.7.2-baidu-terminal-input.png` |
+| 搜狗输入法（小米版） | 10.32.21 `com.sohu.inputmethod.sogou.xiaomi` | 8 行（ime=606px）；提示符 + KeyboardBar 可见 | 9 键拼音点按无候选（TYPE_NULL）；开「组合输入（中文）」弹模式选择后键盘不再弹出 → **输入未验证** | 键盘/布局通过，输入**未验证** `hotfix-1.7.2-sogou-keyboard.png` |
+| 讯飞 | — | — | — | **未测**（未安装） |
 
+- 百度/搜狗为 arm-only native APK（模拟器有 native bridge：`ro.product.cpu.abilist=x86_64,arm64-v8a`），可装可跑。
+- **百度 IME inset = 775px = 60.5%**（比 Gboard 51% / LatinIME 42% / Trime 53% 都高）→ 之前 `>窗口 60%` 阈值会把它当无效、imeExtra=0 → 终端不空白但 KeyboardBar 被键盘挡；
+  阈值改为 `>窗口 80%` 后重测：Accepted → 3 行（`47 3`），提示符 + KeyboardBar 完整可见（`hotfix-1.7.2-baidu-terminal-input.png`）。仍能过滤 Trime 未 setup 的 1232=96%。
+- 搜狗首启要过两个弹窗（联网确认 → 隐私/模式选择，选「基础打字模式」）；其后 Sogou 9 键在 `inputType=TYPE_NULL` 下点按无候选，
+  开「组合输入（中文）」后弹模式选择、之后 Sogou 不再弹键盘（`mIsInputViewShown=false`），切回 LatinIME/重设 IME 也没恢复 → 搜狗输入留待后续。
 - 三家 IME 的 IME inset：LatinIME 542px / Gboard 656px / Trime（已 setup）676px；Trime 未 setup 时 1232px（→ 见 HOTFIX-ime.md，已修）。
 - Trime 在本模拟器偶发渲染失败（logcat `GraphicBufferAllocator: Failed to allocate (4 x 4) … Unknown error -3`），与 App 无关。
 - 中文组合输入：Gboard 拼音在 1.5.4 已验（`real-ime-pinyin-*.png`）；本轮只重跑了 ASCII `ls`，未重跑中文。
