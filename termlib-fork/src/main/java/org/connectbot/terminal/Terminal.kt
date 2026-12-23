@@ -1213,7 +1213,10 @@ internal fun TerminalWithAccessibility(
                         scrollJob?.cancel()
 
                         // 1a. Check for double-tap to start word selection
-                        val isDoubleTap = (down.uptimeMillis - tapTracker.lastTimestamp) < viewConfiguration.doubleTapTimeoutMillis &&
+                        // Multi-tap window: Android's double-tap timeout is 300 ms, which is tight
+                        // for a third tap. Use 600 ms so double/triple taps are easier to land.
+                        val multiTapTimeoutMs = maxOf(viewConfiguration.doubleTapTimeoutMillis.toLong(), 600L)
+                        val isDoubleTap = (down.uptimeMillis - tapTracker.lastTimestamp) < multiTapTimeoutMs &&
                             (down.position - tapTracker.lastPosition).getDistanceSquared() < touchSlopSquared
 
                         if (isDoubleTap) {
@@ -1665,7 +1668,7 @@ internal fun TerminalWithAccessibility(
                                             // still lands on double-tap word selection.
                                             linkTapJob?.cancel()
                                             val pos = down.position
-                                            val timeout = viewConfiguration.doubleTapTimeoutMillis
+                                            val timeout = maxOf(viewConfiguration.doubleTapTimeoutMillis.toLong(), 600L)
                                             linkTapJob = scope.launch {
                                                 delay(timeout + 40L)
                                                 linkTapMenu = detected to pos
