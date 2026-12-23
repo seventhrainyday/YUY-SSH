@@ -114,6 +114,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putFloat(K_TERM_LETTER_SP, sp).apply()
     }
 
+    // ---- 5D: OSC 52 clipboard write from remote programs (default OFF) ----
+    private val _osc52Enabled = MutableStateFlow(prefs.getBoolean(K_OSC52, false))
+    val osc52Enabled: StateFlow<Boolean> = _osc52Enabled.asStateFlow()
+    fun setOsc52Enabled(v: Boolean) {
+        _osc52Enabled.value = v
+        prefs.edit().putBoolean(K_OSC52, v).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -279,5 +287,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_LINE_H = "terminal_line_height"
         const val K_TERM_BOLD_BRIGHT = "terminal_bold_bright"
         const val K_TERM_LETTER_SP = "terminal_letter_spacing"
+        const val K_OSC52 = "osc52_enabled"
     }
 }

@@ -173,6 +173,10 @@ class SessionManager @Inject constructor(
             defaultBackground = theme.background,
             onKeyboardInput = { data -> ref.get()?.let { handleKeyboard(it, data) } },
             onResize = { dims -> ref.get()?.let { scheduleResize(it, dims.columns, dims.rows) } },
+            onClipboardCopy = { text ->
+                // 5D OSC 52: only when the user explicitly allowed it (default off)
+                if (appSettings.osc52Enabled.value) writeClipboard(text)
+            },
         )
         emulator.setCursorOverride(appSettings.terminalCursorStyle.value, appSettings.terminalCursorBlink.value)
         emulator.boldAsBright = appSettings.terminalBoldBright.value
@@ -274,6 +278,14 @@ class SessionManager @Inject constructor(
     /** Re-applies the current terminal theme with the current background opacity. */
     fun applyTerminalBgOpacity() {
         applySchemeToAll(com.yuy.ssh.ui.theme.TerminalThemes.byId(appSettings.terminalThemeId.value))
+    }
+
+    /** 5D OSC 52: writes remote-provided text into the system clipboard. */
+    private fun writeClipboard(text: String) {
+        runCatching {
+            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("ssh", text))
+        }
     }
 
     /** 5C: bold-as-bright toggle for every live session. */

@@ -57,6 +57,7 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
+    val osc52 by viewModel.osc52Enabled.collectAsStateWithLifecycle()
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
@@ -180,6 +181,13 @@ fun SettingsScreen(
             SettingsRow("锁定时长", lockTimeoutLabel(lockTimeoutSeconds)) { lockTimeoutDialog = true }
             SettingsSwitch("防止截屏", secureScreen) { viewModel.setSecureScreen(it) }
             SettingsSwitch("切后台清空剪贴板", clearClipboardOnBg) { viewModel.setClearClipboardOnBg(it) }
+            SettingsSwitch("允许远程写入剪贴板（OSC 52）", osc52) { viewModel.setOsc52Enabled(it) }
+            Text(
+                "默认关闭。开启后 tmux/vim 等远程程序可把文本（如复制的内容）直接写入手机剪贴板；仅在你信任所连接的服务器时开启。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
             SettingsSwitch("到期提醒（提前 7 天）", expiryReminderEnabled) { want ->
                 if (want && android.os.Build.VERSION.SDK_INT >= 33 &&
                     androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED

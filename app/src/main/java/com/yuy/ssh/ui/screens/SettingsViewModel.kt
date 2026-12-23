@@ -53,6 +53,8 @@ class SettingsViewModel @Inject constructor(
     val terminalThemeId = appSettings.terminalThemeId
     val terminalFontId = appSettings.terminalFontId
     fun setTerminalFontId(id: String) = appSettings.setTerminalFontId(id)
+    val osc52Enabled = appSettings.osc52Enabled
+    fun setOsc52Enabled(v: Boolean) = appSettings.setOsc52Enabled(v)
 
     /** Copies a user-picked TTF/OTF into app files and selects it. */
     fun importTerminalFont(uri: android.net.Uri) {
