@@ -29,6 +29,8 @@ class TerminalViewModel @Inject constructor(
 
     val terminalThemeId = appSettings.terminalThemeId
     val terminalFontId = appSettings.terminalFontId
+    val terminalLineHeight = appSettings.terminalLineHeight
+    fun setTerminalLineHeight(v: Float) = appSettings.setTerminalLineHeight(v)
     val terminalBgOpaque = appSettings.terminalBgOpaque
     val terminalBgAlpha = appSettings.terminalBgAlpha
     fun toggleTerminalBgOpaque() {

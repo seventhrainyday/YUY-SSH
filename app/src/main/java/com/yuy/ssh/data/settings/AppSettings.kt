@@ -88,6 +88,15 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     /** Effective alpha for the terminal default background (1 = opaque). */
     fun effectiveTerminalBgAlpha(): Float = if (_terminalBgOpaque.value) 1f else _terminalBgAlpha.value
 
+    // ---- 5C: terminal line height ----
+    private val _terminalLineHeight = MutableStateFlow(prefs.getFloat(K_TERM_LINE_H, 1f))
+    val terminalLineHeight: StateFlow<Float> = _terminalLineHeight.asStateFlow()
+    fun setTerminalLineHeight(v: Float) {
+        val sc = v.coerceIn(0.9f, 1.6f)
+        _terminalLineHeight.value = sc
+        prefs.edit().putFloat(K_TERM_LINE_H, sc).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -250,5 +259,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_BLINK = "terminal_cursor_blink"
         const val K_TERM_BG_OPAQUE = "terminal_bg_opaque"
         const val K_TERM_BG_ALPHA = "terminal_bg_alpha"
+        const val K_TERM_LINE_H = "terminal_line_height"
     }
 }

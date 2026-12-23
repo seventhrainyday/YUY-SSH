@@ -346,6 +346,8 @@ fun Terminal(
     resizeSuspended: Boolean = false,
     onPageGesture: ((Int) -> Unit)? = null,
     onSearchBridgeAvailable: ((TerminalSearchBridge) -> Unit)? = null,
+    /** 5C: extra line spacing multiplier applied to the cell height (1 = default). */
+    lineHeightScale: Float = 1f,
 ) {
     if (LocalInspectionMode.current) {
         TerminalPreview(modifier, backgroundColor, foregroundColor)
@@ -368,6 +370,7 @@ fun Terminal(
         onImeVisibilityChanged = onImeVisibilityChanged,
         forcedSize = forcedSize,
         modifierManager = modifierManager,
+        lineHeightScale = lineHeightScale,
         onSelectionControllerAvailable = onSelectionControllerAvailable,
         onHyperlinkClick = onHyperlinkClick,
         onComposeControllerAvailable = onComposeControllerAvailable,
@@ -424,6 +427,7 @@ internal fun TerminalWithAccessibility(
     resizeSuspended: Boolean = false,
     onPageGesture: ((Int) -> Unit)? = null,
     onSearchBridgeAvailable: ((TerminalSearchBridge) -> Unit)? = null,
+    lineHeightScale: Float = 1f,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -650,14 +654,18 @@ internal fun TerminalWithAccessibility(
 
     // Snap to integer pixels so adjacent rows share a pixel boundary; otherwise
     // fractional row pitch leaves a gap between background rects (issue #2069).
-    val baseCharHeight = remember(textPaint) {
+    val baseCharHeight = remember(textPaint, lineHeightScale) {
         val metrics = textPaint.fontMetrics
-        val height = ceil(metrics.descent - metrics.ascent)
-        if (height <= 0f) 20f else height // Fallback for tests
+        val natural = ceil(metrics.descent - metrics.ascent)
+        val height = if (natural <= 0f) 20f else natural // Fallback for tests
+        height * lineHeightScale.coerceIn(0.8f, 2f)
     }
 
-    val baseCharBaseline = remember(textPaint) {
-        ceil(-textPaint.fontMetrics.ascent)
+    val baseCharBaseline = remember(textPaint, lineHeightScale) {
+        val metrics = textPaint.fontMetrics
+        val natural = ceil(metrics.descent - metrics.ascent).let { if (it <= 0f) 20f else it }
+        val extra = (natural * lineHeightScale.coerceIn(0.8f, 2f) - natural) / 2f
+        ceil(-metrics.ascent) + extra
     }
     LaunchedEffect(terminalEmulator, baseCharWidth, baseCharHeight) {
         terminalEmulator.commands.execute {

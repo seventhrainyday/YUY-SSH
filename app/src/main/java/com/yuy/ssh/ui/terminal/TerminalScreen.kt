@@ -103,9 +103,11 @@ fun TerminalScreen(
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
     val cursorStyle by viewModel.terminalCursorStyle.collectAsStateWithLifecycle()
+    val lineHeight by viewModel.terminalLineHeight.collectAsStateWithLifecycle()
     val bgOpaque by viewModel.terminalBgOpaque.collectAsStateWithLifecycle()
     val bgAlpha by viewModel.terminalBgAlpha.collectAsStateWithLifecycle()
     var showOpacity by remember { mutableStateOf(false) }
+    var showLineHeight by remember { mutableStateOf(false) }
     val glassOnTerm = com.yuy.ssh.ui.glass.LocalGlassEnabled.current
     val termDark = com.yuy.ssh.ui.glass.LocalDarkScheme.current
     val termShape = RoundedCornerShape(26.dp)
@@ -211,6 +213,10 @@ fun TerminalScreen(
                             onClick = { showMenu = false; showOpacity = true },
                         )
                         DropdownMenuItem(
+                            text = { Text("行高…（%.2f×）".format(lineHeight)) },
+                            onClick = { showMenu = false; showLineHeight = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text(if (keepScreenOn) "关闭屏幕常亮" else "保持屏幕常亮") },
                             onClick = { showMenu = false; viewModel.setKeepScreenOn(!keepScreenOn) },
                         )
@@ -306,6 +312,7 @@ fun TerminalScreen(
             Terminal(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
+                lineHeightScale = lineHeight,
                 modifier = Modifier.weight(1f).fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .then(
@@ -402,6 +409,23 @@ fun TerminalScreen(
         TerminalSearchDialog(bridge = searchBridge, onDismiss = { showSearch = false })
     }
 
+    if (showLineHeight) {
+        AlertDialog(
+            onDismissRequest = { showLineHeight = false },
+            title = { Text("终端行高") },
+            text = {
+                Column {
+                    Text("当前 %.2f×（越大行距越松）".format(lineHeight))
+                    Slider(
+                        value = lineHeight,
+                        onValueChange = { viewModel.setTerminalLineHeight(it) },
+                        valueRange = 0.9f..1.6f,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLineHeight = false }) { Text("完成") } },
+        )
+    }
     if (showOpacity) {
         AlertDialog(
             onDismissRequest = { showOpacity = false },
