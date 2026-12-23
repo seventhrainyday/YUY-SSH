@@ -458,7 +458,7 @@ fun HostsContent(
         val fabShape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 32)
         Box(
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).size(58.dp)
-                .shadow(10.dp, fabShape)
+                .then(com.yuy.ssh.ui.glass.Glass.shadowFor(fabShape, com.yuy.ssh.ui.glass.ShadowKind.Bar))
                 .clip(fabShape)
                 .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(csFab.primary, csFab.tertiary)))
                 .border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))), fabShape)

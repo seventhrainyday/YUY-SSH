@@ -77,7 +77,52 @@ object Glass {
     fun highlight(dark: Boolean): Brush = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = if (dark) 0.22f else 0.65f), Color.Transparent),
     )
+
+    /**
+     * Shadow tokens (1.8.2). Light theme is near-flat: separation comes from the 1dp primary border
+     * and the background gradient, not from a projection — alpha ~1/3 of the old value, smaller
+     * blur, ambient ≈ 0 so only the directional (spot) shadow beneath the card remains.
+     * Dark theme keeps the previous soft shadow. Glass off → the lightest single hairline shadow.
+     */
+    data class ShadowToken(val elevation: Dp, val ambient: Float, val spot: Float)
+
+    val shadowCardDark = ShadowToken(8.dp, 0.16f, 0.22f)
+    val shadowBarDark = ShadowToken(12.dp, 0.18f, 0.24f)
+    val shadowBadgeDark = ShadowToken(4.dp, 0.10f, 0.14f)
+    val shadowCardLight = ShadowToken(2.5.dp, 0.05f, 0.075f)
+    val shadowBarLight = ShadowToken(3.dp, 0.055f, 0.08f)
+    val shadowBadgeLight = ShadowToken(1.5.dp, 0.03f, 0.045f)
+    val shadowOff = ShadowToken(1.dp, 0.02f, 0.035f)
+
+    /** Shared shadow for every framed surface: terminal panel, host/settings cards, bars, FAB, badges. */
+    @Composable
+    fun shadowFor(shape: Shape, kind: ShadowKind = ShadowKind.Card): Modifier {
+        val dark = LocalDarkScheme.current
+        val enabled = LocalGlassEnabled.current
+        val t = when {
+            dark -> when (kind) {
+                ShadowKind.Card -> shadowCardDark
+                ShadowKind.Bar -> shadowBarDark
+                ShadowKind.Badge -> shadowBadgeDark
+            }
+            !enabled -> shadowOff
+            else -> when (kind) {
+                ShadowKind.Card -> shadowCardLight
+                ShadowKind.Bar -> shadowBarLight
+                ShadowKind.Badge -> shadowBadgeLight
+            }
+        }
+        return Modifier.shadow(
+            elevation = t.elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = t.ambient),
+            spotColor = Color.Black.copy(alpha = t.spot),
+        )
+    }
 }
+
+enum class ShadowKind { Card, Bar, Badge }
 
 /** Wallpaper: mesh-like gradient + soft light blobs (+ optional user image, auto-dimmed). */
 @Composable
@@ -189,12 +234,12 @@ fun GlassCard(
     val cs = MaterialTheme.colorScheme
 
     if (!enabled) {
-        Box(modifier.clip(shape).background(cs.surface), content = content)
+        Box(modifier.then(Glass.shadowFor(shape)).clip(shape).background(cs.surface), content = content)
         return
     }
     Box(
         modifier
-            .shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.22f))
+            .then(Glass.shadowFor(shape))
             .clip(shape)
             .background(Glass.surfaceTint(dark, dim))
             .border(1.dp, Glass.borderBrush(dark), shape)
@@ -223,7 +268,7 @@ fun GlassBar(
     val cs = MaterialTheme.colorScheme
 
     if (!enabled) {
-        Box(modifier.clip(shape).background(cs.surface), content = content)
+        Box(modifier.then(Glass.shadowFor(shape, ShadowKind.Bar)).clip(shape).background(cs.surface), content = content)
         return
     }
     val tintColor = if (dark) Color(0xFF10161C) else Color.White
@@ -232,7 +277,7 @@ fun GlassBar(
         else -> if (dark) 0.60f else 0.70f
     }
     var m = modifier
-        .shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.24f))
+        .then(Glass.shadowFor(shape, ShadowKind.Bar))
         .clip(shape)
     m = if (haze != null) {
         m.hazeEffect(
@@ -301,7 +346,7 @@ fun GradientBadge(
     Box(
         modifier
             .size(size)
-            .shadow(4.dp, shape)
+            .then(Glass.shadowFor(shape, ShadowKind.Badge))
             .clip(shape)
             .background(Brush.linearGradient(colors))
             .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)), shape),

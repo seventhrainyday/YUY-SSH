@@ -221,3 +221,18 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 2. **覆盖安装冒烟**：把 release 包在真机/模拟器上 `adb install -r` 覆盖在**同签名的上一版**上，启动一次并截图；
    确认 versionName/versionCode 递增、原有数据（主机等）仍在。
 3. 发版笔记里写清 versionCode、签名指纹、已验证的 ABI。
+
+
+## 16. 1.8.2 影子令牌（浅色近扁平 / 深色不变）
+
+- `Glass.ShadowToken` + `Glass.shadowFor(shape, kind=Card|Bar|Badge)`：终端框、主机卡片/设置分组卡（GlassCard）、
+  悬浮底栏/顶栏（GlassBar）、FAB、GradientBadge 全部共用同一套令牌（一次改动，全站一致）。
+- 浅色（玻璃开）：`shadowCardLight` elevation 2.5dp / ambient 0.05 / spot 0.075（原 8dp / 0.16 / 0.22 → alpha ≈1/3、模糊更小、只留贴边向下的 spot）；
+  `shadowBarLight` 3dp / 0.055 / 0.08；`shadowBadgeLight` 1.5dp / 0.03 / 0.045。层次靠 1dp 主色描边 + 渐变背景。
+- 深色：保持原值（`shadowCardDark` 8dp / 0.16 / 0.22；`shadowBarDark` 12dp / 0.18 / 0.24；`shadowBadgeDark` 4dp / 0.10 / 0.14）。
+- 「关闭玻璃效果」：`shadowOff` 1dp / 0.02 / 0.035（最轻单层投影，GlassCard/GlassBar 的 !enabled 分支也套这层）。
+- 终端框（玻璃开 / 关）也加了同一个 `shadowFor`（之前终端框没有投影，只有 border）。
+- 验收截图（Redroid 13 x86_64，release x86_64 1.8.2 覆盖安装）：`1.8.2-shadow-light-terminal.png`、
+  `1.8.2-shadow-light-hosts.png`、`1.8.2-shadow-light-settings.png`；
+  深色回归：`1.8.2-shadow-dark-terminal.png` / `-dark-hosts.png` / `-dark-settings.png`（与 1.7.5 一致，无异常）。
+  目视：浅色终端框/主机卡/FAB 无一圈灰影，卡片仅 1dp 主色描边 + 极淡贴边投影。

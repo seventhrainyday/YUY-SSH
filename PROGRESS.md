@@ -77,7 +77,7 @@
 - **备份要求（重要）**：把 `yuy-ssh-release.jks` 和 `keystore.properties` 复制到**至少两个离机位置**
   （密码管理器 / 加密 U 盘 / 离线备份）；**绝不进 git**。
   这把钥匙丢了 → 已装的 App 无法被新版覆盖，只能卸载重装（丢数据）。
-- 版本：**1.8.1 / versionCode 36**（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
+- 版本：**1.8.2 / versionCode 37**（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
 
 ## 1.8.1 紧急修复：release 包签名
 - 1.8.0 发出去的 5 个 APK 没有签名（无 v1/v2/v3 块）→ 真机装报「解析软件包时出现问题 (33) packageInfo is null」。

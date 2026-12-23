@@ -497,10 +497,11 @@ fun TerminalScreen(
                 contentPadding = 8.dp,
                 modifier = Modifier.fillMaxSize()
                     .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .then(com.yuy.ssh.ui.glass.Glass.shadowFor(RoundedCornerShape(16.dp)))
                     .then(
                         if (glassOnTerm) Modifier.clip(RoundedCornerShape(16.dp))
                             .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(16.dp))
-                        else Modifier
+                        else Modifier.clip(RoundedCornerShape(16.dp))
                     ),
                 backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
                 foregroundColor = termTheme.foreground,
@@ -570,10 +571,11 @@ fun TerminalScreen(
                             contentPadding = 8.dp,
                             modifier = Modifier.fillMaxSize()
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .then(com.yuy.ssh.ui.glass.Glass.shadowFor(RoundedCornerShape(16.dp)))
                                 .then(
                                     if (glassOnTerm) Modifier.clip(RoundedCornerShape(16.dp))
                                         .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(16.dp))
-                                    else Modifier
+                                    else Modifier.clip(RoundedCornerShape(16.dp))
                                 ),
                             backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
                             foregroundColor = termTheme.foreground,
