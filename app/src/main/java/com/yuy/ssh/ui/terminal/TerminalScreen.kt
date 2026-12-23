@@ -104,6 +104,7 @@ fun TerminalScreen(
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
     val cursorStyle by viewModel.terminalCursorStyle.collectAsStateWithLifecycle()
     val lineHeight by viewModel.terminalLineHeight.collectAsStateWithLifecycle()
+    val boldBright by viewModel.terminalBoldBright.collectAsStateWithLifecycle()
     val bgOpaque by viewModel.terminalBgOpaque.collectAsStateWithLifecycle()
     val bgAlpha by viewModel.terminalBgAlpha.collectAsStateWithLifecycle()
     var showOpacity by remember { mutableStateOf(false) }
@@ -203,6 +204,10 @@ fun TerminalScreen(
                         DropdownMenuItem(
                             text = { Text("光标闪烁：" + if (cursorBlink) "开" else "关") },
                             onClick = { showMenu = false; viewModel.toggleCursorBlink() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("粗体亮色：" + if (boldBright) "开" else "关") },
+                            onClick = { showMenu = false; viewModel.toggleBoldBright() },
                         )
                         DropdownMenuItem(
                             text = { Text("终端背景不透明：" + if (bgOpaque) "开" else "关") },

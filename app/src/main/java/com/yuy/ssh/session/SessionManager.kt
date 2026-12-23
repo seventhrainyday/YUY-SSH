@@ -175,6 +175,7 @@ class SessionManager @Inject constructor(
             onResize = { dims -> ref.get()?.let { scheduleResize(it, dims.columns, dims.rows) } },
         )
         emulator.setCursorOverride(appSettings.terminalCursorStyle.value, appSettings.terminalCursorBlink.value)
+        emulator.boldAsBright = appSettings.terminalBoldBright.value
         runCatching {
             val alpha = appSettings.effectiveTerminalBgAlpha()
             val bg = if (alpha >= 0.999f) theme.background else theme.background.copy(alpha = alpha)
@@ -273,6 +274,12 @@ class SessionManager @Inject constructor(
     /** Re-applies the current terminal theme with the current background opacity. */
     fun applyTerminalBgOpacity() {
         applySchemeToAll(com.yuy.ssh.ui.theme.TerminalThemes.byId(appSettings.terminalThemeId.value))
+    }
+
+    /** 5C: bold-as-bright toggle for every live session. */
+    fun applyBoldBright(v: Boolean) {
+        val list = synchronized(lock) { live.values.toList() }
+        for (s in list) runCatching { s.emulator.boldAsBright = v }
     }
 
     /** 5C: apply cursor shape/blink preference to every live session. */

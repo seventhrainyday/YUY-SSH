@@ -97,6 +97,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putFloat(K_TERM_LINE_H, sc).apply()
     }
 
+    // ---- 5C: bold uses bright ANSI colours ----
+    private val _terminalBoldBright = MutableStateFlow(prefs.getBoolean(K_TERM_BOLD_BRIGHT, true))
+    val terminalBoldBright: StateFlow<Boolean> = _terminalBoldBright.asStateFlow()
+    fun setTerminalBoldBright(v: Boolean) {
+        _terminalBoldBright.value = v
+        prefs.edit().putBoolean(K_TERM_BOLD_BRIGHT, v).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -260,5 +268,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_BG_OPAQUE = "terminal_bg_opaque"
         const val K_TERM_BG_ALPHA = "terminal_bg_alpha"
         const val K_TERM_LINE_H = "terminal_line_height"
+        const val K_TERM_BOLD_BRIGHT = "terminal_bold_bright"
     }
 }

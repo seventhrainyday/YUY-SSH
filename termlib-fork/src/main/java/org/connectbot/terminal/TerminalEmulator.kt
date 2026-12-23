@@ -196,7 +196,7 @@ sealed interface TerminalEmulator : AutoCloseable {
      * Whether bold text using low-intensity ANSI colors (0–7) promotes to the
      * corresponding bright palette color (8–15), matching xterm's boldColors behavior.
      */
-    val boldAsBright: Boolean
+    var boldAsBright: Boolean
 
     /**
      * Get the text output of the last completed command.
@@ -281,7 +281,7 @@ class TerminalEmulatorFactory {
             onClipboardCopy = onClipboardCopy,
             onProgressChange = onProgressChange,
             autoDetectUrls = autoDetectUrls,
-            boldAsBright = boldAsBright,
+            initialBoldAsBright = boldAsBright,
             inlineImages = inlineImages,
         )
     }
@@ -331,10 +331,23 @@ internal class TerminalEmulatorImpl(
     private var onClipboardCopy: ((String) -> Unit)? = null,
     private var onProgressChange: ((ProgressState, Int) -> Unit)? = null,
     override val autoDetectUrls: Boolean = false,
-    override val boldAsBright: Boolean = true,
+    initialBoldAsBright: Boolean = true,
     inlineImages: InlineImages = InlineImages.Off,
 ) : TerminalEmulator,
     TerminalCallbacks {
+
+    /** Runtime-toggleable bold-as-bright (5C): re-applies the native flag and repaints. */
+    override var boldAsBright: Boolean = initialBoldAsBright
+        set(value) {
+            if (field == value) return
+            field = value
+            synchronized(damageLock) {
+                runCatching {
+                    terminalNative.setBoldHighbright(value)
+                    invalidateDisplay()
+                }
+            }
+        }
 
     // Handler for escaping native mutex
     private val handler = Handler(looper)
