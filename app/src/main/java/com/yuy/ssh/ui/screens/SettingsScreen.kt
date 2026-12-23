@@ -1,5 +1,14 @@
 package com.yuy.ssh.ui.screens
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -125,97 +134,102 @@ fun SettingsScreen(
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
         )
 
-        SectionHeader("外观")
-        SettingsRow("外观（玻璃主题 / 壁纸 / 动态取色）", "外观页") { onOpenAppearance() }
-        SettingsRow("主题模式", themeLabel(themeMode)) { themeDialog = true }
+        SettingsGroup("外观") {
+            SettingsRow("外观（玻璃主题 / 壁纸 / 动态取色）", "外观页") { onOpenAppearance() }
+            SettingsRow("主题模式", themeLabel(themeMode)) { themeDialog = true }
+        }
 
-        SectionHeader("终端")
-        SettingsRow("终端配色", TerminalThemes.byId(terminalThemeId).label) { termThemeDialog = true }
-        SettingsRow("终端字体", com.yuy.ssh.ui.theme.TerminalFonts.labelFor(terminalFontId)) { fontDialog = true }
-        SettingsRow("导入字体（TTF / OTF）", "选文件") { fontPick.launch(arrayOf("*/*")) }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("字号", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            TextButton(onClick = { viewModel.changeFontSize(-1f) }) { Text("−") }
-            Text("${terminalFontSp.toInt()} sp", style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { viewModel.changeFontSize(1f) }) { Text("+") }
-        }
-        SettingsSwitch("保持屏幕常亮", keepScreenOn) { viewModel.setKeepScreenOn(it) }
-        SettingsSwitch("键盘栏两行", keyboardTwoRows) { viewModel.setKeyboardTwoRows(it) }
-
-        SectionHeader("安全")
-        SettingsSwitch("启用应用锁", lockEnabled) { want ->
-            if (want) {
-                if (hasPin) viewModel.setLockEnabled(true) else {
-                    pendingEnable = true
-                    pinDialog = true
-                }
-            } else {
-                viewModel.setLockEnabled(false)
-            }
-        }
-        SettingsSwitch("指纹解锁", biometricEnabled, enabled = biometricAvailable) { viewModel.setBiometricEnabled(it) }
-        if (!biometricAvailable) {
-            Text(
-                "此设备不支持或未录入指纹",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-        }
-        SettingsRow(if (hasPin) "修改 PIN" else "设置 PIN", "") { pendingEnable = false; pinDialog = true }
-        SettingsRow("锁定时长", lockTimeoutLabel(lockTimeoutSeconds)) { lockTimeoutDialog = true }
-        SettingsSwitch("防止截屏", secureScreen) { viewModel.setSecureScreen(it) }
-        SettingsSwitch("切后台清空剪贴板", clearClipboardOnBg) { viewModel.setClearClipboardOnBg(it) }
-        SettingsSwitch("到期提醒（提前 7 天）", expiryReminderEnabled) { want ->
-            if (want && android.os.Build.VERSION.SDK_INT >= 33 &&
-                androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        SettingsGroup("终端") {
+            SettingsRow("终端配色", TerminalThemes.byId(terminalThemeId).label) { termThemeDialog = true }
+            SettingsRow("终端字体", com.yuy.ssh.ui.theme.TerminalFonts.labelFor(terminalFontId)) { fontDialog = true }
+            SettingsRow("导入字体（TTF / OTF）", "选文件") { fontPick.launch(arrayOf("*/*")) }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                viewModel.setExpiryReminder(want)
+                Text("字号", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                TextButton(onClick = { viewModel.changeFontSize(-1f) }) { Text("−") }
+                Text("${terminalFontSp.toInt()} sp", style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { viewModel.changeFontSize(1f) }) { Text("+") }
             }
+            SettingsSwitch("保持屏幕常亮", keepScreenOn) { viewModel.setKeepScreenOn(it) }
+            SettingsSwitch("键盘栏两行", keyboardTwoRows) { viewModel.setKeyboardTwoRows(it) }
         }
-        if (expiryReminderEnabled) {
-            val granted = android.os.Build.VERSION.SDK_INT < 33 ||
-                androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (!granted) {
+
+        SettingsGroup("安全") {
+            SettingsSwitch("启用应用锁", lockEnabled) { want ->
+                if (want) {
+                    if (hasPin) viewModel.setLockEnabled(true) else {
+                        pendingEnable = true
+                        pinDialog = true
+                    }
+                } else {
+                    viewModel.setLockEnabled(false)
+                }
+            }
+            SettingsSwitch("指纹解锁", biometricEnabled, enabled = biometricAvailable) { viewModel.setBiometricEnabled(it) }
+            if (!biometricAvailable) {
                 Text(
-                    "未授予通知权限：到期提醒不会出现。点上面的开关重新授权，或到系统设置 → 应用 → 通知 中开启。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-            } else {
-                Text(
-                    "已启用：WorkManager 每天检查一次（重启后自动恢复）；点通知可直达该主机详情。",
+                    "此设备不支持或未录入指纹",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
+            SettingsRow(if (hasPin) "修改 PIN" else "设置 PIN", "") { pendingEnable = false; pinDialog = true }
+            SettingsRow("锁定时长", lockTimeoutLabel(lockTimeoutSeconds)) { lockTimeoutDialog = true }
+            SettingsSwitch("防止截屏", secureScreen) { viewModel.setSecureScreen(it) }
+            SettingsSwitch("切后台清空剪贴板", clearClipboardOnBg) { viewModel.setClearClipboardOnBg(it) }
+            SettingsSwitch("到期提醒（提前 7 天）", expiryReminderEnabled) { want ->
+                if (want && android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.setExpiryReminder(want)
+                }
+            }
+            if (expiryReminderEnabled) {
+                val granted = android.os.Build.VERSION.SDK_INT < 33 ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    Text(
+                        "未授予通知权限：到期提醒不会出现。点上面的开关重新授权，或到系统设置 → 应用 → 通知 中开启。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                } else {
+                    Text(
+                        "已启用：WorkManager 每天检查一次（重启后自动恢复）；点通知可直达该主机详情。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
         }
 
-        SectionHeader("数据")
-        SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }
-        SettingsRow("导入配置（加密）", "从文件导入") { importLauncher.launch(arrayOf("*/*")) }
-        SettingsRow("导入 ssh_config", "") { sshDialog = true }
-        SettingsRow("导出诊断包", "脱敏，不含密码/私钥") { viewModel.exportDiagnostics() }
-
-        SectionHeader("关于")
-        SettingsRow("版本", versionName) {}
-        message?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
+        SettingsGroup("数据") {
+            SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }
+            SettingsRow("导入配置（加密）", "从文件导入") { importLauncher.launch(arrayOf("*/*")) }
+            SettingsRow("导入 ssh_config", "") { sshDialog = true }
+            SettingsRow("导出诊断包", "脱敏，不含密码/私钥") { viewModel.exportDiagnostics() }
         }
-    }
+
+        SettingsGroup("关于") {
+            SettingsRow("版本", versionName) {}
+            message?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
+        }
+        }
 
     if (lockTimeoutDialog) {
         OptionDialog(
@@ -359,6 +373,27 @@ private fun themeLabel(mode: ThemeMode): String = when (mode) {
 }
 
 @Composable
+private fun SettingsGroup(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
+    )
+    com.yuy.ssh.ui.glass.GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
+    }
+}
+
+@Composable
+private fun RowDivider() {
+    Box(
+        Modifier.padding(start = 20.dp, end = 20.dp).fillMaxWidth().height(1.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    )
+}
+
+@Composable
 private fun SectionHeader(text: String) {
     Text(
         text = text,
@@ -370,28 +405,41 @@ private fun SectionHeader(text: String) {
 
 @Composable
 private fun SettingsRow(title: String, value: String = "", onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (value.isNotEmpty()) {
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            if (value.isNotEmpty()) {
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(4.dp))
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp),
+            )
         }
+        RowDivider()
     }
 }
 
 @Composable
 private fun SettingsSwitch(title: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+        }
+        RowDivider()
     }
 }
 

@@ -306,7 +306,13 @@ fun TerminalScreen(
             Terminal(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .then(
+                        if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
+                        else Modifier
+                    ),
                 backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
                 foregroundColor = termTheme.foreground,
                 initialFontSize = terminalFontSp.sp,
@@ -687,11 +693,11 @@ private fun KeyboardBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
-            KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
             KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
             KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
             keys.forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
+            KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
+            KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
         }
     } else {
         val split = (keys.size + 1) / 2
@@ -701,10 +707,10 @@ private fun KeyboardBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
-                KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
                 KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
                 KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
+                KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
+                KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
                 keys.take(split).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
             }
             Row(
@@ -731,12 +737,12 @@ private fun KeyButton(label: String, active: Boolean, haptics: Boolean, onClick:
     val fg = if (active) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (active) cs.primary.copy(alpha = 0.6f) else Color.White.copy(alpha = if (dark) 0.30f else 0.85f)
     Box(
-        modifier = Modifier.height(40.dp).clip(pill).background(bg).border(1.dp, borderColor, pill)
+        modifier = Modifier.height(34.dp).clip(pill).background(bg).border(1.dp, borderColor, pill)
             .clickable {
                 if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                 onClick()
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = fg)

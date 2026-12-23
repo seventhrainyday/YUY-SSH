@@ -72,3 +72,10 @@
 - 设置页按分组玻璃卡片化（当前为玻璃底行列表）
 - 弹窗/底部抽屉/长按菜单玻璃截图、「降低透明度」「关闭玻璃效果」开关截图
 - 列表滚动帧率实测、API 26–30 无模糊降级截图
+
+## 第四轮审查修复（v1.6.8）
+1. 终端区域玻璃化收尾：`Terminal` 外加 `padding(horizontal=10dp, vertical=6dp)` + `clip(RoundedCornerShape(20dp))` + 玻璃描边（`Glass.borderBrush`），与顶栏/键盘栏统一；透明度滑杆实测 86% → 100%（`r4-term-alpha86.png` / `r4-term-alpha100.png`）。
+2. 键盘栏按键改小胶囊：高度 40→34dp、水平内边距 12→9dp；默认顺序 Ctrl/Alt/Esc/Tab/方向键在前，片段/搜索移到最后，自定义排序设置保留。
+3. 光标：Midnight 白色下划线光标真机截图 `r4-terminal-cursor.png`；测试中把「光标闪烁」打开会导致截图抓不到相位，验收截图前需关闭闪烁。
+4. 设置页分组玻璃卡片：新增 `SettingsGroup`（分组标题 + `GlassCard`）+ `SettingsRow`/`SettingsSwitch` 统一右侧值 + 箭头 + 行间 1dp 分隔线（`onSurface` 8%）；截图 `r4-settings-{dark,light}.png`、`r4-tools-light.png`。
+5. 「降低透明度」/「关闭玻璃效果」开关位置与效果：`r4-appearance-{switches,dim,noglass}.png`。
