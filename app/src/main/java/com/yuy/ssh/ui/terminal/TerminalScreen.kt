@@ -307,7 +307,7 @@ fun TerminalScreen(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
                 modifier = Modifier.weight(1f).fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .then(
                         if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
                             .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
