@@ -54,3 +54,37 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 - SFTP：列目录（hello.txt）、上传 50B 文件（原地改名，无临时残留）
 - 备份：导出加密文件（740B，SAF 保存到 Downloads）→ 导入（冲突选择 → 汇总对话框：连接1/已知主机1）
 - 以上均为 **release(R8) APK** 上执行
+
+## 7. Redroid 模拟器实测记录（v1.7.2，2026-12-23）
+
+> 环境：Redroid Android 13 x86_64（720×1280，320dpi，软件渲染），**debug build 1.7.2 / code 31**。
+> 主机地址 `127.0.0.1` 经 `adb reverse` 转到主机端口。**是模拟器，不是物理真机**；未做的一律写「未测」。
+
+### 7.1 多输入法矩阵（终端输入一轮）
+
+| 输入法 | 版本 | 终端 UI | 终端输入 | 结果 |
+|---|---|---|---|---|
+| AOSP LatinIME | 系统自带 | 10 行，提示符 + KeyboardBar 可见 | 点键盘 `ls` → `ran: ls`（服务端 `RECV b'ls'`） | 通过 `hotfix-1.7.2-latinime-terminal-input.png` |
+| Gboard | 13 | 6 行 | 点键盘 `ls` → `ran: ls`（Enter 用 keyevent 66 触发） | 通过 `hotfix-1.7.2-gboard-terminal-input.png` |
+| Trime | 3.3.13 | 5 行（setup + 「标准」主题后） | 点键盘 `ls` → `ran: ls` | 通过 `hotfix-1.7.2-trime-terminal-input.png` |
+| 搜狗 / 百度 / 讯飞 | — | — | — | **未测**（模拟器未安装） |
+
+- 三家 IME 的 IME inset：LatinIME 542px / Gboard 656px / Trime（已 setup）676px；Trime 未 setup 时 1232px（→ 见 HOTFIX-ime.md，已修）。
+- Trime 在本模拟器偶发渲染失败（logcat `GraphicBufferAllocator: Failed to allocate (4 x 4) … Unknown error -3`），与 App 无关。
+- 中文组合输入：Gboard 拼音在 1.5.4 已验（`real-ime-pinyin-*.png`）；本轮只重跑了 ASCII `ls`，未重跑中文。
+
+### 7.2 六类连接（M1–M6）
+
+| # | 类型 | 本轮做法 | 结果 |
+|---|---|---|---|
+| M1 | Debian/Ubuntu + OpenSSH | Debian 13 上跑真实 `openssh-server 9.2p1`（**非 root** 运行，仅公钥认证，127.0.0.1:22022）；App 用「私钥」认证（App 内生成 Ed25519，公钥写 authorized_keys）→ 终端 `whoami` → `hermes` | 通过 `hotfix-1.7.2-acceptance-m1-openssh.png`；**非默认配置 / 非 22 端口 / 非真机** |
+| M2 | Alpine + openssh | 无 Alpine 环境 | **未测** |
+| M3 | NAT 非标端口 | 非标准端口 22022（adb reverse），无真实 NAT/防火墙 | 部分（同 M1，只验「非标端口」路径） |
+| M4 | IPv6-only | adb reverse 只支持 IPv4 loopback，无法造 IPv6-only 可达路径 | **未测** |
+| M5 | 跳板 ProxyJump（1 级） | 跳板 = 上述真实 OpenSSH(22022)；目标 = 测试 sshd(2222)；App「跳板机」勾 openssh-22022 → 终端连上 target，`ls` → `ran: ls`。服务端日志：jump sshd 新连接(34193) + target sshd 新 CONN | 通过 `hotfix-1.7.2-acceptance-m5-proxyjump.png` |
+| M6 | SOCKS5 代理 | 主机起最小 SOCKS5（127.0.0.1:11080）+ adb reverse；App「新建代理 SOCKS5」→ 连接选它 → 终端连通；socks 日志 `CONNECT 127.0.0.1 2222`，target sshd 新 CONN | 通过 `hotfix-1.7.2-acceptance-m6-socks5.png`；HTTP 代理**未测** |
+
+### 7.3 仍「未验证」（需物理真机 / 靠用户）
+- 第 1 节 6×6 检查项（vim/htop/tmux 渲染、200MB SFTP、后台 10 分钟、飞行模式重连、备份恢复登录）
+- 二维码摄像头扫码、到期提醒通知、应用锁、端口转发实测、大屏分屏、动态快捷方式
+- 多款中文输入法（搜狗/百度/讯飞）；真机 420dpi+ 的 IME 布局与裁切复验

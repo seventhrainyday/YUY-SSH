@@ -40,7 +40,11 @@
 - 修：`terminalImeExtraPadding(..., windowHeightPx)` 对 >窗口 60% 的 inset 返回 0；`imeExtra>0` 时 KeyboardBar 不加导航栏 padding。
 - 复验：Trime 未 setup→22 行不空白；Trime 已 setup→5 行（原 2 行）；LatinIME→10 行（原 7 行）；两者都做了 `ls`→`ran: ls` 的终端输入截图（`docs/screenshots/hotfix-1.7.2-*`）。单测 155/0。
 - 模拟器现装 **debug 1.7.2（x86_64）**，host `release-smoke`（demo@127.0.0.1:2222），默认输入法切换用 `ime set`。
-- 多输入法矩阵 + 六类连接实测：见 `docs/DEVICE-ACCEPTANCE.md` 第 7 节（只写实际做过的）。
+- 多输入法矩阵 + 六类连接实测：见 `docs/DEVICE-ACCEPTANCE.md` 第 7 节（只写实际做过的）。要点：
+  LatinIME/Gboard/Trime 终端输入 `ls`→`ran: ls` 通过；M1（Debian 13 真实 OpenSSH 9.2，非 root 公钥认证）通过、
+  M5 一级 ProxyJump 通过（跳板=OpenSSH 22022）、M6 SOCKS5 通过（本地 socks5 11080）；M2 Alpine / M4 IPv6-only 未测；
+  M3 只验非标端口 22022；HTTP 代理、搜狗/百度/讯飞未测。测试 sshd 仍在 `127.0.0.1:2222`（`sshd-venv`），
+  real-OpenSSH 在 22022、socks5 在 11080（adb reverse 已配）——重启模拟器后需重配。
 
 ## 下一步（按顺序）
 1. **桌面小部件（Glance）**：`androidx.glance:glance-appwidget`，显示最近/收藏主机（名称+在线状态），点击直达终端（复用 `PendingNav.openTerminalId`）；manifest 注册 appwidget receiver + xml provider 配置；README/docs 同步。
