@@ -242,34 +242,34 @@ class SyncManagerTest {
         try {
             val a = Device("A")
             val b = Device("B")
-            a.addHost("h1")
-            a.addHost("h2")
+            a.addHost("host-alpha")
+            a.addHost("host-beta")
             a.configure(server.url)
             a.sync.sync()
             b.configure(server.url)
             b.sync.sync()
-            assertEquals(listOf("h1", "h2"), b.hosts())
+            assertEquals(listOf("host-alpha", "host-beta"), b.hosts())
 
             // A 删除 h1 并同步 → 载荷里带墓碑
-            a.deleteHost("h1")
+            a.deleteHost("host-alpha")
             assertEquals(SyncOutcome.Uploaded, a.sync.sync())
             val uploaded = serverPayload(store)
-            assertTrue(uploaded.tombstones.any { it.kind == SyncKinds.CONNECTION && it.key == "h1" })
-            assertFalse(uploaded.data.connections.any { it.name == "h1" })
+            assertTrue(uploaded.tombstones.any { it.kind == SyncKinds.CONNECTION && it.key == "host-alpha" })
+            assertFalse(uploaded.data.connections.any { it.name == "host-alpha" })
 
             // B 同步 → h1 也被删（不会复活）
             assertEquals(SyncOutcome.Downloaded, b.sync.sync())
-            assertEquals(listOf("h2"), b.hosts())
+            assertEquals(listOf("host-beta"), b.hosts())
 
             // B 之后又加了 h3；A 同步后仍没有 h1
-            b.addHost("h3")
+            b.addHost("host-gamma")
             assertEquals(SyncOutcome.Uploaded, b.sync.sync())
             a.sync.sync()
-            assertEquals(listOf("h2", "h3"), a.hosts())
-            assertFalse(a.hosts().contains("h1"))
+            assertEquals(listOf("host-beta", "host-gamma"), a.hosts())
+            assertFalse(a.hosts().contains("host-alpha"))
 
             // 服务器上依旧没有明文
-            assertFalse(String(store.bytes!!, Charsets.UTF_8).contains("h2"))
+            assertFalse(String(store.bytes!!, Charsets.UTF_8).contains("host-beta"))
         } finally {
             server.close()
         }

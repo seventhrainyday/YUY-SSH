@@ -67,3 +67,12 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL("ALTER TABLE `connections` ADD COLUMN `authIdentityId` INTEGER")
     }
 }
+
+/**
+ * v7 -> v8 (6C): connections.agentForwarding（SSH Agent 转发开关，默认 0）。
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `connections` ADD COLUMN `agentForwarding` INTEGER NOT NULL DEFAULT 0")
+    }
+}

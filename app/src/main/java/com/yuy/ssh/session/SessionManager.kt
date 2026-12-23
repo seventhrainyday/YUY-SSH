@@ -584,6 +584,7 @@ class SessionManager @Inject constructor(
             rows = session.emulator.dimensions.rows,
             proxy = proxy,
             jumpChain = jumps,
+            agentForwarding = connection.agentForwarding,
         )
     }
 

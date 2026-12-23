@@ -23,6 +23,7 @@ data class BackupConnection(
     val identityName: String = "",
     val autoRunSnippets: Boolean = false,
     val authIdentityName: String = "",
+    val agentForwarding: Boolean = false,
 )
 
 data class BackupSnippet(val category: String, val title: String, val command: String)
@@ -126,6 +127,7 @@ object BackupCodec {
             o.put("proxyName", c.proxyName)
             o.put("identityName", c.identityName)
             o.put("autoRunSnippets", c.autoRunSnippets)
+            o.put("agentForwarding", c.agentForwarding)
             o.put("authIdentityName", c.authIdentityName)
             conns.put(o)
         }
@@ -249,6 +251,7 @@ object BackupCodec {
                     proxyName = o.optString("proxyName"),
                     identityName = o.optString("identityName"),
                     autoRunSnippets = o.optBoolean("autoRunSnippets", false),
+                    agentForwarding = o.optBoolean("agentForwarding", false),
                     authIdentityName = o.optString("authIdentityName"),
                 )
             )

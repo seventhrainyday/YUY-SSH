@@ -31,6 +31,7 @@ class ConnectionConfigFactory @Inject constructor(
             rows = rows,
             proxy = connection.proxyId?.let { loadProxyConfig(it) },
             jumpChain = repo.getJumpIds(connection.id).mapNotNull { loadHop(it) },
+            agentForwarding = connection.agentForwarding,
         )
     }
 

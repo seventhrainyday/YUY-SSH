@@ -6,7 +6,7 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.10.0**（versionCode 40）· 阶段一–五完成 · 阶段六：6A 认证中心 + 6B WebDAV 端到端加密同步（1.8.1 签名修复 · 1.8.2 阴影令牌 · 1.9.0/1.9.1 6A · 1.10.0 6B + 6A 遗留：证书认证 / 敏感操作指纹门 / 公钥二维码）
+**版本 1.11.0**（versionCode 41）· 阶段一–五完成 · 阶段六：6A 认证中心 + 6B WebDAV 端到端加密同步 + 6C SSH Agent 转发 / ssh_config 导入增强（mosh 见「已知未完成 / 限制」）
 
 ## 功能（已实测/可验证的部分）
 
@@ -29,6 +29,15 @@
   主机指纹首次确认（TOFU）+ 变更强警告；多级 ProxyJump；SOCKS5 / HTTP 代理
 - **终端**：xterm-256color、真彩色、中文 UTF-8 宽字符、纯文本复制、多标签多会话、
   前台服务保活、断线重连、keepalive、终端内搜索（可滚动到匹配）
+- **1.11.0（6C）**：
+  - **SSH Agent 转发（ForwardAgent）**：主机编辑 → 高级 → 「SSH Agent 转发」开关（DB v8，`connections.agentForwarding`）。
+    开启后 JSch 通过 `OpenSSHConfig("ForwardAgent yes")` 在 shell 通道发 `auth-agent-req@openssh.com`，
+    远端 `ssh` / `git` 等可直接用本机已加载的密钥（密钥或证书身份）登录其它主机；密码认证的连接没有可转发密钥（开关无效）。
+    实测：真实 OpenSSH 9.2（仅 authorized_keys）下，远端嵌套 `ssh` 经转发 agent 登录成功；关闭转发则 `Permission denied`（JVM 测试 + Redroid App 内）。
+  - **ssh_config 导入增强**：解析 `Host *` 默认值（后续主机继承、具体值优先）、`IdentityFile`（按文件名绑定已有同名密钥）、
+    `ProxyJump`（逐跳按连接名或 host 匹配，支持本次一起导入的跳板机、`user@host:port`、多跳逗号链）、`Match` 块忽略；
+    同名连接已存在 → 更新不重复创建；导入结果消息给出「新建/已存在/绑定密钥/绑定跳板」计数与逐条警告。
+  - **mosh：未实现**（调研结论见下）。
 - **1.10.0（6B WebDAV 同步 + 6A 遗留）**：
   - **WebDAV 同步**：同步 主机/身份/密钥/证书/密码/片段/代理/端口转发/已知主机/设置（12 项）；用「同步密码」端到端加密（PBKDF2 120k + AES-256-GCM），服务器只存 Base64 密文；
     三路合并（base 快照）+ 墓碑：一边改→用改的，两边都改或一删一改→**冲突三选一**（本地覆盖远程 / 远程覆盖本地 / **保留两份**：本地加密副本另存后可恢复），不静默覆盖；
@@ -74,7 +83,9 @@
 - **冲突副本**：只存在本机 app 私有目录（加密，用同步密码才能恢复），不随同步上传；卸载 App 会丢。
 - **证书认证范围**：实测 ed25519 用户证书（`ssh-keygen` 签发、TrustedUserCAKeys 服务器）；RSA/ECDSA 证书、证书吊销（KRL）、host 证书未测。
 - 备份/同步不含片段收藏等（见上）
-- mosh 不在范围内
+- **mosh：本轮未实现（如实）**。mosh 客户端是原生 C++ 程序（`mosh-client`，依赖 protobuf / OpenSSL / ncurses / utempter 并需要真实 pty + UDP 状态同步 SSP），
+  纯 Kotlin 重写不现实；本环境无 NDK（`$ANDROID_HOME/ndk` 不存在），交叉编译 Termux 版二进制还要打包其运行时库与 pty 桥接，成本远超本轮范围。
+  远端只需 `mosh-server`（Debian 有包）即可，缺的是客户端。后续若要做得先装 NDK 交叉编译 mosh-client（或评估引入 Termux 预编译包 + pty 桥）。
 
 ## 截图
 `docs/screenshots/`：
@@ -85,7 +96,7 @@
 Kotlin 2.4 · Compose Material3 · Hilt · Room · Coroutines ·
 SSH 引擎 `com.github.mwiede:jsch` · 终端模拟器 `termlib`（本地 fork，见 `termlib-fork/`）· BouncyCastle
 
-凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v7（`auth_identities` / `certificates` / `password_entries` + `connections.authIdentityId`；迁移 4→5、5→6、6→7 均有测试，无破坏性降级回退）。
+凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v8（v7 新增 `auth_identities` / `certificates` / `password_entries` + `connections.authIdentityId`；v8 新增 `connections.agentForwarding`；迁移 4→5、5→6、6→7、7→8 均有测试，无破坏性降级回退）。
 同步载荷用「同步密码」走 PBKDF2-HMAC-SHA256(120k) + AES-256-GCM；WebDAV 服务器上只有密文，本机 base 快照/冲突副本也加密存放。
 
 ## 构建

@@ -358,3 +358,75 @@ A/B 同步 h1+h2 → A 删 h1 上传（载荷含墓碑）→ B 同步后 h1 也�
 - 发版前置（§15）：5 个 release APK（arm64-v8a / armeabi-v7a / x86 / x86_64 / universal）
   `apksigner verify --verbose --print-certs` 全部 `Verifies`，V2 证书 SHA-256 = `DC:F5:3B:0B:1F:56:31:4F:8C:5E:14:DC:94:A4:3D:34:C4:C0:6F:8A:8E:7D:A1:79:D0:0B:E6:5C:34:61:33:69`。
 - 覆盖安装：Redroid 上 1.9.1（code 39）→ `adb install -r app-x86_64-release.apk`（1.10.0 / code 40）成功，原有主机与认证中心数据保留。
+
+
+## 19. 阶段六 6C（1.11.0 / code 41）：SSH Agent 转发 + ssh_config 导入增强（mosh 未做）
+
+### 19.1 环境
+
+- Redroid 13 x86_64，release x86_64 **1.11.0**（从 1.10.0 `adb install -r` 覆盖，数据保留：5 台主机 + 同步配置 + 认证中心）。
+- **真实 OpenSSH（纯公钥，供 Agent 转发测试）**：`/tmp/yuy-ca-test/sshd_config25`，`127.0.0.1:22025`，
+  `AuthorizedKeysFile /tmp/yuy-ca-test/id_user.pub`、`PasswordAuthentication no`、`AllowAgentForwarding yes`（bookworm 9.2p1，见 §18.1 的解包方式）。
+  Redroid `adb reverse tcp:22025 tcp:22025`。
+- 对照：同机 22024 为「只认 CA 证书」的 sshd（§18.1）。
+- Redroid 上本机还开着其它操作者使用的 App，点击前均确认前台是 com.yuy.ssh（与 §18 相同的保护）。
+
+### 19.2 SSH Agent 转发（ForwardAgent）
+
+实现：`connections.agentForwarding`（DB v8 / `MIGRATION_7_8`，默认 0）→ `ConnectionInput`/Repository/`BackupCodec`（备份+同步）→
+`ConnectionEditScreen` 高级 Tab 开关（带安全提示）→ `SshConnectConfig.agentForwarding` → `JschEngine.open`：
+`jsch.configRepository = OpenSSHConfig.parse("Host *\n  ForwardAgent yes\n")`，打开 shell 通道时 JSch 发 `auth-agent-req@openssh.com`，
+`ChannelAgentForwarding` 用本会话 `identityRepository` 里已加载的密钥响应签名。
+
+> 踩坑记录：`session.setConfig("ForwardAgent", "yes")` **不生效**——JSch 在 `Session.applyConfigChannel()` 里读的是 **JSch 级** `ConfigRepository`，
+> 不是会话 config；必须 `jsch.setConfigRepository(OpenSSHConfig.parse(...))`。第一版这样写导致 App 内嵌套 ssh 仍然 Permission denied，改为 JSch 级后通过。
+
+验证：
+- **JVM + 真实 OpenSSH**：`AgentForwardRealSshdTest`（2 例，夹具缺省时 Assume 跳过）：
+  开转发 → 远端登录后嵌套 `ssh -o BatchMode=yes -p 22025 hermes@127.0.0.1 "printf 'AGENT%s' _NESTED_OK"` 输出 `AGENT_NESTED_OK`；
+  关转发 → 同样命令 `Permission denied (publickey)`。
+- **Redroid App 内**：主机 `agent-real`（127.0.0.1:22025，身份 `id-agent`=KEY→`agent-key`→`id_user` 私钥；`agentForwarding=true` 由备份导入/编辑页开关保存）。
+  主机详情 → 终端 → TOFU（`SHA256:6myE+…` 与 hostkey.pub 一致）→ 输入同一嵌套 ssh 命令 → 输出 `AGENT_DEVICE_OK`。
+  截图：`1.11.0-6c-agent-switch.png`（高级 Tab 开关 ON）、`1.11.0-6c-agent-forwarding-terminal.png`（嵌套 ssh 成功）。
+  对照：同一主机在 1.10.0（无该字段/未开启）上执行同一命令得到 `Permission denied (publickey)`（当时截图已被成功图覆盖，结论以 JVM 负例测试为准）。
+- 备份/同步：`AgentForwardingBackupTest`（快照含字段、克隆连接复制开关、加密备份→导入后仍为 true）；Redroid 服务器密文解出 `agent-real.agentForwarding=true`。
+
+### 19.3 ssh_config 导入增强
+
+实现：`SshConfigParser` 支持 `Host *` 等纯通配符块作为后续主机的默认值（具体值优先）、`IdentityFile`、`ProxyJump`（含 `user@host:port` 与逗号多跳）、
+`Match` 块忽略、重复 Host 只取第一个；`SshConfigImport.plan(...)`（纯函数）：同名连接 → 更新（不重复创建）、IdentityFile 文件名与已有密钥同名 → 绑定、
+ProxyJump 逐跳按「连接名或 host」匹配（含本次一起导入的主机）、缺失项出警告；`ConnectionRepository.setJumpChain` 只替换跳板链。
+`SettingsViewModel.importSshConfig` 输出「已导入 N 台（新建 x / 已存在 y），绑定密钥 a，绑定跳板 b」+ 逐条警告。
+
+- 单测：`SshConfigParserTest` 2 → 8 例（默认值继承与覆盖、ProxyJump/IdentityFile/Match、ProxyJump none、重复 Host、plan 绑定与警告）。
+- **Redroid 实测**：设置 → 数据 → 导入 ssh_config，粘贴
+  ```
+  Host *
+    User ops
+  Host cfg-bastion
+    HostName 10.5.5.1
+    Port 2200
+  Host cfg-app
+    HostName 10.5.5.2
+    IdentityFile ~/.ssh/cert-key
+    ProxyJump cfg-bastion
+  ```
+  导入后设置页底部提示：`已导入 2 台（新建 2 / 已存在 0），绑定密钥 1，绑定跳板 1`（`1.11.0-6c-sshconfig-imported.png`）；
+  主机页搜索 cfg：`cfg-app ops@10.5.5.2:22`、`cfg-bastion ops@10.5.5.1:2200`（User 继承自 `Host *`，`1.11.0-6c-sshconfig-hosts.png`）；
+  同步密文解出：`cfg-app jumps=['cfg-bastion'] identityName='cert-key'`、`cfg-bastion port=2200 user=ops`、`agent-real agentForwarding=true`（syncVersion 14）。
+
+### 19.4 mosh：调研结论（本轮未实现）
+
+- mosh 客户端 `mosh-client` 是 C++ 原生程序（依赖 protobuf、OpenSSL、ncurses/tinfo、utempter 等，用真实 pty 做终端状态同步 SSP，走 UDP+OCB）。
+  仅做「SSH 启动 `mosh-server` 拿 MOSH CONNECT」没有客户端毫无意义；纯 Kotlin 重写 SSP/OCB/终端状态机风险与工作量过大。
+- 本机 `$ANDROID_HOME/ndk` 不存在（只有 build-tools/cmdline-tools/platform-tools/platforms），交叉编译 Termux 版 mosh-client 还要打包其运行时库并做 pty 桥接；本轮不做。
+- 远端 mosh-server 不是障碍（Debian 有 mosh 包，apt 可查到）。后续若要做：装 NDK → 交叉编译 mosh-client（或引入 Termux 预编译包 + libs）→ 在 App 内建 pty → 把 SSH 引导出的 UDP 端口和 key 喂给它。已写入 README 限制。
+
+### 19.5 单测与发版前置
+
+- 单测 **214 / 0 failed**（1.10.0 为 204；新增 10：`AgentForwardRealSshdTest` 2、`Migration7To8Test` 1、`SshConfigParserTest` +6、`AgentForwardingBackupTest` 1）。
+  期间 `ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 在全量跑时超时 1 次，单独重跑 2/0 通过（负载抖动，记录在此）。
+- 发版前置（§15）：最终 5 个 release APK `apksigner verify` 全部通过，V2 证书 SHA-256 = `DC:F5:3B:0B:1F:56:31:4F:8C:5E:14:DC:94:A4:3D:34:C4:C0:6F:8A:8E:7D:A1:79:D0:0B:E6:5C:34:61:33:69`；
+  Redroid 1.10.0（code 40）→ `adb install -r` 1.11.0（code 41）成功，原有 5 台主机 / 同步配置 / 认证中心数据保留。
+- 首次 1.11.0 构建在 App 内验证时发现「保存后自动同步无变化」→ 根因：`BackupManager.buildBackupData()` 漏传 `agentForwarding`（快照不含该字段，合并时本地=base）。
+  修复后重建（20:43 的 release 包）并补 `AgentForwardingBackupTest`，上述 Redroid 结果均为修复后重建包的实测。

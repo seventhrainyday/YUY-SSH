@@ -30,6 +30,8 @@ data class ConnectionEntity(
     val groupId: Long? = null,
     val isFavorite: Boolean = false,
     @ColumnInfo(defaultValue = "0") val autoRunSnippets: Boolean = false,
+    /** 6C：SSH Agent 转发（ForwardAgent）——远端可借用本机已加载的密钥。 */
+    @ColumnInfo(defaultValue = "0") val agentForwarding: Boolean = false,
     val lastUsedAt: Long? = null,
     val notes: String = "",
     val createdAt: Long,

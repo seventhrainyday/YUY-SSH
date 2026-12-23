@@ -145,6 +145,7 @@ class BackupManager @Inject constructor(
                 identityName = c.identityId?.let { idToIdentityName[it] } ?: "",
                 autoRunSnippets = c.autoRunSnippets,
                 authIdentityName = c.authIdentityId?.let { authIdToName[it] } ?: "",
+                agentForwarding = c.agentForwarding,
             )
         }
         val snippets = snippetRepo.observeAll().first().map { BackupSnippet(it.category, it.title, it.command) }
@@ -491,5 +492,6 @@ class BackupManager @Inject constructor(
             tagNames = tags,
             isFavorite = isFavorite,
             autoRunSnippets = autoRunSnippets,
+            agentForwarding = agentForwarding,
         )
 }

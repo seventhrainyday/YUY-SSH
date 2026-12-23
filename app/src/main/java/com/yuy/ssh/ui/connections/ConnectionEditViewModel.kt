@@ -56,6 +56,7 @@ data class ConnectionEditUiState(
     val notes: String = "",
     val isFavorite: Boolean = false,
     val autoRunSnippets: Boolean = false,
+    val agentForwarding: Boolean = false,
     // option lists
     val groups: List<GroupEntity> = emptyList(),
     val proxies: List<ProxyEntity> = emptyList(),
@@ -191,6 +192,7 @@ class ConnectionEditViewModel @Inject constructor(
                 notes = c.notes,
                 isFavorite = c.isFavorite,
                 autoRunSnippets = c.autoRunSnippets,
+                agentForwarding = c.agentForwarding,
             )
         }
     }
@@ -236,6 +238,7 @@ class ConnectionEditViewModel @Inject constructor(
                     tagNames = s.tagNames.split(",").map { it.trim() }.filter { it.isNotEmpty() },
                     isFavorite = s.isFavorite,
                     autoRunSnippets = s.autoRunSnippets,
+                    agentForwarding = s.agentForwarding,
                 )
             )
             _state.update { it.copy(saved = true, error = null) }

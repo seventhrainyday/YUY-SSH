@@ -238,6 +238,23 @@ private fun AdvancedTab(
         }
     }
 
+    SectionLabel("SSH Agent 转发（ForwardAgent）")
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("把本机密钥转发给远端", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "开启后，远端上的 ssh / git 等可直接用本机已加载的密钥登录其它主机（仅密钥/证书认证有效）。" +
+                    "注意：远端的 root 可借用该密钥签名，只在可信服务器上开启。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = state.agentForwarding,
+            onCheckedChange = { v -> viewModel.update { it.copy(agentForwarding = v) } },
+        )
+    }
+
     SectionLabel("登录后自动执行命令")
     Field("可选，登录后发送", state.postLoginCommand) { v ->
         viewModel.update { it.copy(postLoginCommand = v) }

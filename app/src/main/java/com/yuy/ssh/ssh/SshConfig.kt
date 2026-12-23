@@ -46,6 +46,8 @@ data class SshConnectConfig(
     val keepAliveSeconds: Int = 30,
     val keepAliveCountMax: Int = 3,
     val connectTimeoutMs: Int = 15_000,
+    /** 6C: 开启 SSH Agent 转发（把本机已加载的密钥转发给远端 sshd）。 */
+    val agentForwarding: Boolean = false,
     /** Direct SOCKS5/HTTP proxy used for the final hop (when there is no jump chain). */
     val proxy: SshProxyConfig? = null,
     /** Ordered ProxyJump hops (first hop is reached directly). */

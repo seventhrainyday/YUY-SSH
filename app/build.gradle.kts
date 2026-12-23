@@ -14,8 +14,8 @@ android {
         applicationId = "com.yuy.ssh"
         minSdk = 26
         targetSdk = 37
-        versionCode = 40
-        versionName = "1.10.0"
+        versionCode = 41
+        versionName = "1.11.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

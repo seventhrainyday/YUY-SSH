@@ -178,9 +178,25 @@ class SettingsViewModel @Inject constructor(
     fun importSshConfig(text: String) {
         viewModelScope.launch {
             val hosts = SshConfigParser.parse(text)
-            var n = 0
-            for (h in hosts) {
-                connectionRepo.saveConnection(
+            if (hosts.isEmpty()) {
+                _message.value = "未解析到主机（检查 Host/HostName）"
+                return@launch
+            }
+            val existing = connectionRepo.observeConnections().first()
+            val plan = com.yuy.ssh.sshconfig.SshConfigImport.plan(
+                hosts = hosts,
+                existing = existing.map { com.yuy.ssh.sshconfig.SshExistingConn(it.connection.id, it.connection.name, it.connection.host) },
+                identityNames = identityDao.getAll().map { it.name }.toSet(),
+            )
+            val identities = identityDao.getAll()
+            val nameToId = existing.associate { it.connection.name to it.connection.id }.toMutableMap()
+            var created = 0
+            var updated = 0
+            var keyBound = 0
+            var jumpBound = 0
+            for (item in plan.items) {
+                val h = item.host
+                val id = item.existingConnectionId ?: connectionRepo.saveConnection(
                     ConnectionInput(
                         name = h.alias,
                         host = h.hostName,
@@ -188,10 +204,30 @@ class SettingsViewModel @Inject constructor(
                         username = h.user ?: "",
                         authType = AuthType.PASSWORD,
                     )
-                )
-                n++
+                ).also { created++ }
+                if (item.existingConnectionId != null) updated++
+                nameToId[h.alias] = id
+                item.identityName?.let { n ->
+                    identities.firstOrNull { it.name == n }?.let {
+                        connectionRepo.setConnectionIdentity(id, it.id)
+                        keyBound++
+                    }
+                }
+                if (item.jumpNames.isNotEmpty()) {
+                    val jumpIds = item.jumpNames.mapNotNull { nameToId[it] }.filter { it != id }
+                    if (jumpIds.isNotEmpty()) {
+                        connectionRepo.setJumpChain(id, jumpIds)
+                        jumpBound++
+                    }
+                }
             }
-            _message.value = if (hosts.isEmpty()) "未解析到主机（检查 Host/HostName）" else "已导入 $n 台（ssh_config）"
+            val head = "已导入 ${plan.items.size} 台（新建 $created / 已存在 $updated）"
+            val binds = buildString {
+                if (keyBound > 0) append("，绑定密钥 $keyBound")
+                if (jumpBound > 0) append("，绑定跳板 $jumpBound")
+            }
+            _message.value = if (plan.warnings.isEmpty()) head + binds
+            else head + binds + "\n" + plan.warnings.joinToString("\n") { "· $it" }
         }
     }
 

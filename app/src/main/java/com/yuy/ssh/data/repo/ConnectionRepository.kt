@@ -39,6 +39,7 @@ data class ConnectionInput(
     val tagNames: List<String> = emptyList(),
     val isFavorite: Boolean = false,
     val autoRunSnippets: Boolean = false,
+    val agentForwarding: Boolean = false,
 )
 
 @Singleton
@@ -97,6 +98,7 @@ class ConnectionRepository @Inject constructor(
             groupId = groupId,
             isFavorite = input.isFavorite,
             autoRunSnippets = input.autoRunSnippets,
+            agentForwarding = input.agentForwarding,
             lastUsedAt = existing?.lastUsedAt,
             notes = input.notes,
             createdAt = existing?.createdAt ?: now,
@@ -152,6 +154,7 @@ class ConnectionRepository @Inject constructor(
                 tagNames = cw.tags.map { it.name },
                 isFavorite = false,
                 autoRunSnippets = c.autoRunSnippets,
+                agentForwarding = c.agentForwarding,
             )
         )
         c.identityId?.let { connectionDao.setIdentity(newId, it, System.currentTimeMillis()) }
@@ -160,6 +163,14 @@ class ConnectionRepository @Inject constructor(
 
     suspend fun setConnectionIdentity(id: Long, identityId: Long?) =
         connectionDao.setIdentity(id, identityId, System.currentTimeMillis())
+
+    /** 6C: 只替换跳板链（ssh_config 导入 ProxyJump 时用，不动其它字段）。 */
+    suspend fun setJumpChain(id: Long, jumpIds: List<Long>) {
+        connectionDao.clearJumpRefs(id)
+        if (jumpIds.isNotEmpty()) {
+            connectionDao.insertJumpRefs(jumpIds.mapIndexed { index, jid -> ConnectionJumpCrossRef(id, jid, index) })
+        }
+    }
 
     suspend fun setFavorite(id: Long, favorite: Boolean) =
         connectionDao.setFavorite(id, favorite, System.currentTimeMillis())

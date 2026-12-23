@@ -54,7 +54,7 @@
 - 六类连接：见 §14 表。
 - 遗留（仍未做）：Alpine、IPv6-only、HTTP 代理流量确认、搜狗输入法、真机（物理机）验收、捏合/顶边上滑。
 
-## 阶段六（6A 完成、6B 完成；1.10.0 / code 40）
+## 阶段六（6A、6B 完成；6C：Agent 转发 + ssh_config 增强已做，mosh 未做；1.11.0 / code 41）
 - 6A 已做：认证中心四类（身份/密钥/证书/密码）+ 主机选身份 + 连接按身份解析（DB v7，MIGRATION_6_7，测试 184/0，截图 1.9.0-6a-*）。
 - 6A 第二批（1.9.1）：备份含认证数据（v4）+ 主机页证书到期徽标 + 连接测试用身份 + 私钥导出 PIN/警告 + 分享公钥。
 - **6A 三个遗留（1.10.0 已补）**：
@@ -79,7 +79,22 @@
   - 真机验收（Redroid 13 + 真实 wsgidav 18081，详见 DEVICE-ACCEPTANCE §18）：首次上传/自动同步/拉取/冲突三选一/保留两份+恢复/
     删除带墓碑不复活/离线待补同步并自动补上；服务器文件仅密文（原始字节无明文，同步密码可解、错口令解不开）。
   - 设备 B 限制（如实）：本机无 KVM、无第二模拟器，Redroid 不能新建用户 → 设备 B 用 Robolectric 双实例真实 HTTP 测试 + 脚本模拟（同一加密格式 PUT 到 wsgidav）。
-- 6C mosh/Agent 转发/ssh config 导入（ssh_config 导入已有？见 README，6C 其余未做）、6D SFTP 双栏/在线编辑/小部件片段/性能对比：未开始。
+- **6C（1.11.0）**：
+  - SSH Agent 转发：`connections.agentForwarding`（DB v8，MIGRATION_7_8，迁移测试）；编辑页高级 Tab 开关；`SshConnectConfig.agentForwarding`；
+    `JschEngine` 用 `jsch.configRepository = OpenSSHConfig.parse("Host *\n ForwardAgent yes")`（注意：`session.setConfig("ForwardAgent")` 不生效，
+    JSch 在 `Session.applyConfigChannel` 里读的是 JSch 级 ConfigRepository），`ChannelAgentForwarding` 用本会话 identityRepository 的密钥签名。
+    实测：`AgentForwardRealSshdTest`（真实 OpenSSH 22025，AuthorizedKeysFile 纯公钥）：远端嵌套 `ssh -p 22025` 经转发 agent 成功（`AGENT_NESTED_OK`），
+    不开转发 → `Permission denied (publickey)`。备份/同步含 `agentForwarding` 字段。
+  - ssh_config 导入增强：`SshConfigParser`（Host * 默认值继承、IdentityFile、ProxyJump、Match 忽略、重复 Host 只取第一个）、
+    `SshConfigImport.plan`（纯函数：同名连接→更新、IdentityFile 文件名匹配密钥、ProxyJump 按连接名/host 解析）、
+    `ConnectionRepository.setJumpChain`、`SettingsViewModel.importSshConfig` 汇总计数+警告。`SshConfigParserTest` 8 例。
+    踩坑：`session.setConfig("ForwardAgent","yes")` 不生效（JSch 读 JSch 级 ConfigRepository），必须 `jsch.configRepository = OpenSSHConfig.parse(...)`；
+    另 `BackupManager.buildBackupData()` 首版漏传 agentForwarding 导致同步「无变化」，已修并加 `AgentForwardingBackupTest`。
+  - Redroid 实测（§19）：agent-real 开关 ON → 终端嵌套 ssh 输出 AGENT_DEVICE_OK；ssh_config 导入 2 台（Host * 默认 User=ops、ProxyJump cfg-bastion、IdentityFile→cert-key）提示「已导入 2 台（新建 2 / 已存在 0），绑定密钥 1，绑定跳板 1」；同步密文解出 jumps/identityName/agentForwarding。
+  - release 1.11.0 已打包验证（5 ABI apksigner 通过；Redroid 1.10.0→1.11.0 覆盖安装成功）。
+  - **mosh：未实现**（结论：mosh-client 是 C++ 原生程序，需 NDK 交叉编译 protobuf/openssl/ncurses/utempter + pty 桥；本机无 NDK，成本超本轮，已写入 README 限制）。
+- 6D SFTP 双栏/在线编辑/小部件片段/性能对比：未开始。
+- 测试基线：**214 tests / 0 failed**（新增 10：AgentForwardRealSshdTest 2、Migration7To8Test 1、SshConfigParserTest +6、AgentForwardingBackupTest 1）。
 - 测试基线：**204 tests / 0 failed**（`./gradlew testDebugUnitTest`）。
 - 1.10.0 release 已打包并验证：5 ABI APK `apksigner verify` 通过（证书 SHA-256 同前）；Redroid 1.9.1→1.10.0 `install -r` 成功、数据保留。
 
@@ -106,7 +121,7 @@
 - **备份要求（重要）**：把 `yuy-ssh-release.jks` 和 `keystore.properties` 复制到**至少两个离机位置**
   （密码管理器 / 加密 U 盘 / 离线备份）；**绝不进 git**。
   这把钥匙丢了 → 已装的 App 无法被新版覆盖，只能卸载重装（丢数据）。
-- 版本：**1.10.0 / versionCode 40**（6B WebDAV 同步 + 6A 三个遗留；1.9.1/39 = 6A 第二批）（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
+- 版本：**1.11.0 / versionCode 41**（6C：SSH Agent 转发 + ssh_config 导入增强；mosh 未做。1.10.0 / 40 = 6B WebDAV 同步 + 6A 三个遗留；1.9.1/39 = 6A 第二批）（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
 
 ## 1.8.1 紧急修复：release 包签名
 - 1.8.0 发出去的 5 个 APK 没有签名（无 v1/v2/v3 块）→ 真机装报「解析软件包时出现问题 (33) packageInfo is null」。

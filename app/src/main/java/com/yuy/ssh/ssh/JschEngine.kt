@@ -32,6 +32,11 @@ class JschEngine {
     ): SshSessionHandle {
         SshCrypto.ensureProvider()
         val jsch = JSch()
+        if (config.agentForwarding) {
+            // 6C: JSch 在 applyConfigChannel 里从 JSch 级 ConfigRepository 读 ForwardAgent（session.setConfig 不生效）；
+            // 打开 shell 通道时会发 auth-agent-req@openssh.com，ChannelAgentForwarding 用本会话已加载的密钥签名。
+            jsch.configRepository = com.jcraft.jsch.OpenSSHConfig.parse("Host *\n  ForwardAgent yes\n")
+        }
         val sessions = mutableListOf<Session>()
 
         var previous: Session? = null

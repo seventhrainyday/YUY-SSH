@@ -37,7 +37,7 @@ class CertAuthRealSshdTest {
             verifier = { true },
             onOutput = { bytes ->
                 out.append(String(bytes, Charsets.UTF_8))
-                if (out.contains("CERT_JSH_OK")) latch.countDown()
+                if (out.contains("CERT_JSH_OK") && out.contains("hermes")) latch.countDown()
             },
             onDisconnected = {},
         )
