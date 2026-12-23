@@ -1,5 +1,6 @@
 package com.yuy.ssh.ui.terminal
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.activity.result.contract.ActivityResultContracts
@@ -373,8 +374,9 @@ fun TerminalScreen(
                 typeface = termTypeface,
                 lineHeightScale = lineHeight,
                 letterSpacingEm = letterSpacing,
+                contentPadding = 10.dp,
                 modifier = Modifier.fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
                     .then(
                         if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
                             .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
@@ -417,8 +419,9 @@ fun TerminalScreen(
                             typeface = termTypeface,
                             lineHeightScale = lineHeight,
                             letterSpacingEm = letterSpacing,
+                            contentPadding = 10.dp,
                             modifier = Modifier.fillMaxSize()
-                                .padding(horizontal = 6.dp, vertical = 8.dp)
+                                .padding(horizontal = 3.dp, vertical = 4.dp)
                                 .then(
                                     if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
                                         .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
@@ -837,6 +840,7 @@ private fun KeyboardBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -846,7 +850,9 @@ private fun KeyboardBar(
             KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
             // Single row: keep it to the most used keys so nothing is cut off; PgUp/PgDn/Home/End
             // stay available via two-row mode or the custom key-order setting.
-            keys.take(8).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
+            keys.filter { it.first !in setOf("PgUp", "PgDn", "Home", "End") }
+                .take(6)
+                .forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
             KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
             KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
         }

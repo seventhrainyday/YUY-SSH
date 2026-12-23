@@ -16,6 +16,7 @@
  */
 package org.connectbot.terminal
 
+import androidx.compose.foundation.layout.padding
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -350,6 +351,8 @@ fun Terminal(
     lineHeightScale: Float = 1f,
     /** 5C: extra letter spacing in em added to every cell (0 = default). */
     letterSpacingEm: Float = 0f,
+    /** 1.7.1: inner content padding so glyphs are not clipped by rounded corners. */
+    contentPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     if (LocalInspectionMode.current) {
         TerminalPreview(modifier, backgroundColor, foregroundColor)
@@ -374,6 +377,7 @@ fun Terminal(
         modifierManager = modifierManager,
         lineHeightScale = lineHeightScale,
         letterSpacingEm = letterSpacingEm,
+        contentPadding = contentPadding,
         onSelectionControllerAvailable = onSelectionControllerAvailable,
         onHyperlinkClick = onHyperlinkClick,
         onComposeControllerAvailable = onComposeControllerAvailable,
@@ -432,6 +436,7 @@ internal fun TerminalWithAccessibility(
     onSearchBridgeAvailable: ((TerminalSearchBridge) -> Unit)? = null,
     lineHeightScale: Float = 1f,
     letterSpacingEm: Float = 0f,
+    contentPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -959,6 +964,9 @@ internal fun TerminalWithAccessibility(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (contentPadding.value > 0f) Modifier.padding(contentPadding) else Modifier
+            )
             .onSizeChanged {
                 measuredWidth = it.width
                 measuredHeight = it.height

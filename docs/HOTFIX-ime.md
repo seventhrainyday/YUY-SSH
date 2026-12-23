@@ -39,3 +39,10 @@
 - 只测了 **Gboard**；搜狗/百度/讯飞未测（Redroid 无 Google Play，仅装了 Gboard APK）
 - 长按粘贴 / 切标签回来 / 菜单开关后输入 未逐项截图（逻辑路径同 commitText，已通过同一路径验证）
 - Android 旧版（< API 30）的 adjustResize 行为未测
+
+## 1.7.1 真机热修：终端文字左右/顶部被裁切
+- 根因：`Terminal` 的 padding 在 `clip(RoundedCornerShape(20dp))` 之外，文字在终端内部仍按 (0,0) 贴边绘制，被圆角裁掉首尾字符与第一行顶部。
+- 修复：termlib `Terminal(..., contentPadding: Dp)` / `TerminalWithAccessibility(..., contentPadding)` 在根 `Box` 上 `padding(contentPadding)` **置于 `onSizeChanged` 之前**，因此 `measuredWidth/Height` = 扣除内边距后的实际绘制区，`charsPerDimension` 计算出的 cols/rows 与实际可视行列一致（SSH window-change 同步）；字间距/行高/字号改变时按同一尺寸重算，不溢出。
+- 应用侧：终端 `contentPadding = 10.dp`（活动窗与分屏右窗一致），外框 padding 降为 4dp/3dp。
+- 键盘栏：单行模式增加 `navigationBarsPadding()`；单行只显示 Esc/Tab/方向键（排除 PgUp/PgDn/Home/End，二行模式或自定义顺序仍可用）。
+- 状态：`./gradlew testDebugUnitTest` 149/0 通过；**模拟器/真机复验未完成**（release 冒烟后模拟器数据已清空，重建主机脚本未跑通），需在真机上复验 MOTD 首行 W 完整、提示符完整、键盘栏与手势条不重叠。
