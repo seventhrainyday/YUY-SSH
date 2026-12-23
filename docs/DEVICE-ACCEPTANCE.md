@@ -153,3 +153,59 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 - **双指捏合调字号**只做了代码（Terminal 的 zoom 手势结束后回调 `onPinchFontSize` → `setTerminalFontSp`，与设置同源）；Redroid 上无法注入多点触控（无 /dev/input，uiautomator2 单指针），**未实测**。字号改到 9sp 的列数变化是用设置里的「字号 −」改后实测的。
 - 顶边上滑退出全屏：已实现 `detectVerticalDragGestures`（22dp 顶带）但模拟器注入的拖动未触发（悬浮钮退出可用）——按「或」条款留悬浮钮为准。
 - 「一屏能看到安全组完整卡片」未达成：安全组 10+ 行，50dp 行高下首屏仍只到「终端」组；仅做到「一屏多看一组」（+2 项）。
+
+
+## 12. Trime 空白定位（1.8.0 收尾复查，三步）
+
+1. **先排除 Trime 自身**（Android 系统设置 → 搜索框，不经过本 App）：
+   `ime set com.osfans.trime/...` → 设置页搜索框点开 → Trime 键盘弹出（`dumpsys input_method mInputShown=true`），
+   `input text wifi` → 候选条出现（我/爲/玩/問/無…），上屏正常。
+   截图：`1.8.0-trime-system-settings-kb.png`、`1.8.0-trime-system-settings-typed.png`。
+   **结论：Trime 自己没问题，不是环境问题** → 按第 2 步继续。
+2. **App 内非 Terminal 界面**（hosts 页搜索框，用 Trime 弹键盘）：
+   键盘 676px 弹出，主机列表照常显示（不空白）；`input text wifi` → 候选/上屏正常。
+   截图：`1.8.0-trime-hosts-search.png`。
+   **→ 不是 App 全局 insets/edge-to-edge 与 Trime 窗口的交互问题**（1.7.2 的结论复现一致）。
+3. **Terminal 侧**（1.7.2 已定位修复，本轮在 1.7.5 新布局上复测）：
+   旧根因 = Trime 未 setup 时 `WindowInsets.ime` 报 1232px（整窗）→ `imeExtra` 把终端挤成 1 行（空白）；
+   已 setup 时 KeyboardBar 又叠 `navigationBarsPadding()` → 只剩 2 行。
+   `terminalImeExtraPadding()` 忽略 > 60% 窗口高度的 ime inset；`imeExtra>0` 时 KeyboardBar 不再贴导航栏。
+   **1.8.0 复测（1.7.5 新布局：48dp 顶栏 / 60 列 / 9sp）**：Trime 开终端 → 不空白，MOTD、提示符、键盘栏都在；
+   `ls` → `ran: ls`（`RECV b'ls'`）。截图 `1.8.0-trime-terminal-input.png`。
+   另：Trime 的 Enter 键（右下角 wiki/Enter）能回车；`input keyevent 66` 会被 Trime 吃掉不回车（输入法行为，不是 App 问题）。
+   LatinIME 回归：`ls` → `ran: ls`，`1.8.0-latinime-terminal-input.png`。
+
+## 13. 多输入法矩阵（1.8.0，四种：LatinIME / Trime / 百度 / 搜狗）
+
+测试方式：Redroid 13 x86_64，debug 1.7.5+；`/opt/data/workspace/sshd.log` 的 `RECV` 为准，截图见 `docs/screenshots/1.8.0-*.png`。
+`组合输入（中文）` 开 = 终端菜单里的「输入法先组合（拼音选词），回车提交到终端」。
+
+| 输入法 | 拼音组词上屏 | 英文直输 | 回车 | 退格 | Ctrl+C | 切标签回来焦点 | 键盘弹出输入行可见 |
+|---|---|---|---|---|---|---|---|
+| LatinIME | 不适用（无拼音） | ✓ `ls`→`ran: ls` | ✓ RECV `\r` | 未单独测 | ✓ Ctrl + `c` → RECV `\x03` | ✓ 切到会话1 → `ls` 到达 | ✓ |
+| Trime | ✓ 组合输入开：`ni` → 候选「你…」→ 选 → Enter → RECV `你`+`\r` | ✓ `ls`→`ran: ls` | ✓ 用 Trime 的 Enter 键 | 未单独测（组合态下 `input text` 走拼音候选，未完成该格） | 未单独测 | 未单独测 | ✓ 1.8.0-trime-terminal-input.png |
+| 百度输入法 | ✓ 组合输入开 + 中/英切到「拼」九宫格：点 6→4 → 候选「你 米 呢 尼…」→ 选「你」→ Enter → RECV `你`+`\r` | ✓ `ls`→`ran: ls` | ✓ | ✓ RECV `\x7f`×2 | 未测（组合态干扰，没重测） | 未测 | ✓ |
+| 搜狗输入法 | **未测**（本轮时间用尽，未动） | 未测 | 未测 | 未测 | 未测 | 未测 | 未测 |
+
+补充现象（如实）：
+- 百度 9 键（拼）在**不开**组合输入时点键没有候选（TYPE_NULL 老问题）；开「组合输入（中文）」后候选正常，选词后要按 Enter 才提交到终端（提示条文案也这么写）。
+- 百度候选栏与终端快捷键栏在 y 方向重叠：第一次点候选误点了 Ctrl（Ctrl 变绿）——按候选行实际 y（约 673）点才选中。
+- Trime 在不开组合输入、中文模式时，普通字母也会出拼音候选（`a a`→啊啊），不会直接进终端。
+- 截图：`1.8.0-baidu-kb.png`、`1.8.0-baidu-pinyin-candidates.png`、`1.8.0-baidu-pinyin-committed.png`、`1.8.0-trime-pinyin-candidates.png`、`1.8.0-trime-pinyin-committed.png`。
+
+## 14. 六类连接实测（1.8.0）
+
+环境：Redroid 13 x86_64 + 宿主测试服务；adb reverse 把 127.0.0.1 的端口转进模拟器。
+每类都是「连上 → 跑 `hostname` → 看输出」，截图在 `docs/screenshots/1.8.0-conn-*.png`。
+
+| 类别 | 结果 | 证据 |
+|---|---|---|
+| Debian OpenSSH | ✓ | 宿主 OpenSSH（`/tmp/sshdroot9`，127.0.0.1:22022，hermes，ed25519 公钥）→ TOFU 指纹确认 → `hostname` = `28987a642e92`。`1.8.0-conn-debian-openssh.png` |
+| Alpine | ✗ 未测 | 本机没有 docker/podman，没搭出 Alpine sshd（`which docker` 有 CLI 但 daemon 不可用）。环境原因，未测 |
+| NAT 非标准端口 | ✓（模拟） | 用 `tcpfwd_22023.py`（22023→22022）模拟 NAT 端口映射（无真实 NAT 设备）；主机端口改 22023 → 立即重连 → `hostname` 成功。`1.8.0-conn-nat-port.png` |
+| IPv6-only | ✗ 未测 | adb reverse 只支持 IPv4 loopback（无法把宿主 `::1` 的 sshd 转进模拟器）；未打通模拟器→宿主 IPv6 路由。环境原因，未测 |
+| 跳板机 | ✓ | `高级 → 跳板机` 勾选 release-smoke（测试 sshd 2222）→ 立即重连 → 经跳板登到 22022 → `hostname` 成功。`1.8.0-conn-jump.png` |
+| SOCKS5 代理 | ✓ | `socks5-local 127.0.0.1:11080`（tiny_socks5）；主机 高级→代理=socks5-local → 立即重连 → `hostname` 成功；`/proc/net/tcp` 见 11080 上有已建立连接（确实走了代理）。`1.8.0-conn-socks5.png` |
+| HTTP 代理 | ⚠ 部分 | `http-local 127.0.0.1:11081`（自写 CONNECT 代理，本机 curl 式 CONNECT 返回 200 正常）；主机设该代理 → 立即重连 → `hostname` 成功，但 `/proc/net/tcp` **没看到 11081 上的已建立连接** → 无法证明流量走了 HTTP 代理（可能是 JSch ProxyHTTP 或「立即重连」没吃到新代理）。记为待确认。`1.8.0-conn-http-proxy.png` |
+
+补充：`/tmp/authorized_keys` 里加了本轮新建的 app 公钥（k2）与宿主 ssh-keygen 的 yuyk2 公钥；宿主 sshd `PasswordAuthentication no`，只认公钥。
