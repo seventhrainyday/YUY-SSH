@@ -2,9 +2,9 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.7.4 / versionCode 33**（1.7.4：5D 桌面小部件（Glance）—— 显示收藏/最近 5 台主机（名称 + user@host:port + 绿点），点主机直达其终端（复用 AppShortcuts.EXTRA_HOST_ID → PendingNav.openTerminalId）；设置页「关于」→「添加主屏幕小部件」一键 requestPinAppWidget；用 Hilt EntryPoint 读 ConnectionDao.topHostsForWidget；MainActivity.onStart 里 updateAll 刷新。1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.1、1.7.2 **均未打 GitHub release**（等真机复验后打）。
+- 版本：**1.7.4 / versionCode 33**（1.7.4：5D 桌面小部件（Glance）—— 显示收藏/最近 5 台主机（名称 + user@host:port + 绿点），点主机直达其终端（复用 AppShortcuts.EXTRA_HOST_ID → PendingNav.openTerminalId）；设置页「关于」→「添加主屏幕小部件」一键 requestPinAppWidget；用 Hilt EntryPoint 读 ConnectionDao.topHostsForWidget；MainActivity.onStart 里 updateAll 刷新。1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.4 已打 GitHub release（Latest）。
 - 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
-- GitHub release：`v1.7.0` 已发布（Latest），5 个 ABI APK + notes（`/opt/data/workspace/release_notes_v1.7.0.md`）。
+- GitHub release：**`v1.7.4` 已发布（Latest）**（5 个 ABI APK + notes `/opt/data/workspace/release_notes_v1.7.4.md`，累计 1.7.2–1.7.4）；v1.7.1、v1.7.0 也在。1.7.2/1.7.3 未单独发 release（并入 1.7.4 notes）。
 - 测试基线：**181 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
 - 阶段：5A、5B、5C 完成；5D 7 项全完成（OSC52、鼠标模式、会话日志、大屏分屏、动态快捷方式、命令面板、**桌面小部件 Glance（1.7.4）**）。
 
