@@ -695,7 +695,9 @@ private fun KeyboardBar(
         ) {
             KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
             KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
-            keys.forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
+            // Single row: keep it to the most used keys so nothing is cut off; PgUp/PgDn/Home/End
+            // stay available via two-row mode or the custom key-order setting.
+            keys.take(8).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
             KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
             KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
         }
