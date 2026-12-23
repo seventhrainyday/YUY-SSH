@@ -20,7 +20,7 @@
 - 模拟器：Redroid Android 13 x86_64，`adb -s redroid-tunnel:5555`，adb 在 `/opt/data/tools/platform-tools/adb`，uiautomator2 在 `/opt/data/tools/redroid-venv/bin/python`（`u2.connect("redroid-tunnel:5555")`）。
 - 测试 SSH 服务：`/opt/data/workspace/yuy_test_sshd.py`（`./sshd-venv/bin/python` 启动，`127.0.0.1:2222`，用户 `demo` 密码认证，需 `adb reverse tcp:2222 tcp:2222`；命令 `z` 输出中英混排两行，其余回显 `ran: <cmd>`）。
 - 主机指纹（仅测试）：`ssh-rsa SHA256:NdXvzlELzmPRDEi8csWFzragFZp07nvoPpFphmOjDvw`。
-- 注意：release 包与 debug 包签名不同 → `adb uninstall com.yuy.ssh` 后装 release 会清数据。当前模拟器装的是 **release x86_64**（空数据）。
+- 注意：release 包与 debug 包签名不同 → `adb uninstall com.yuy.ssh` 后装 release 会清数据。当前模拟器装的是 **release x86_64 1.7.4**（数据：主机 release-smoke，demo@127.0.0.1:2222）。
 
 ## 关键实现位置（5A–5D）
 - 玻璃：`ui/glass/Glass.kt`（LocalGlassEnabled/Dim/DarkScheme/HazeState/WallpaperUri、GlassBackground/GlassCard/GlassBar/GlassChip/GradientBadge/GlassDivider/GradientPrimaryButton）；Haze 依赖 `dev.chrisbanes.haze:haze:1.5.3`（Apache-2.0，licenses.md 已记）。
@@ -50,7 +50,7 @@
 
 ## 下一步（按顺序）
 1. **桌面小部件（Glance）**：`androidx.glance:glance-appwidget`，显示最近/收藏主机（名称+在线状态），点击直达终端（复用 `PendingNav.openTerminalId`）；manifest 注册 appwidget receiver + xml provider 配置；README/docs 同步。
-2. **release 包完整冒烟**（模拟器）：当前装的是 debug（空数据→已建 release-smoke）→ 需重装 release 1.7.2（`assembleRelease`）→ 冒烟 SFTP/备份导出导入；确认 R8 无反射问题。
+2. ~~release 包完整冒烟~~（1.7.4 已做，见 DEVICE-ACCEPTANCE §10）：空态/新建主机/TOFU/终端 ls/SFTP 列表/备份导出+导入 均通过；Glance provider 在 R8 后保留；未测 release 下小部件 pin、二维码、端口转发。
 3. **真机验收矩阵**（需用户真机，无真机则维持「未验证」）：多款中文输入法（搜狗/百度/讯飞/Gboard ≥2）、二维码摄像头扫码、Debian/Alpine/NAT 非标端口/IPv6-only/跳板/代理；按 `docs/DEVICE-ACCEPTANCE.md` 执行并回填结果。
 4. 已知限制清理：README / `docs/PHASE5D-daily-features.md` 里「未验证」项随验证结果更新；大屏分屏、动态快捷方式需真机实测。
 

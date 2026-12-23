@@ -123,3 +123,14 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 - 路径：设置 →「关于」→「添加主屏幕小部件」→ 系统「ADD TO HOME SCREEN」确认框（`1.7.4-widget-pin-dialog.png`）→ 桌面出现小部件（`1.7.4-widget-home.png`，显示 openssh-22022 / release-smoke 两台，收藏优先）。
 - 点 release-smoke 一行 → 直接进入该主机终端，状态「已连接」（`1.7.4-widget-open-terminal.png`）。
 - 未验证：真机桌面（不同启动器）、小部件尺寸拖拽调整、数据变更后自动刷新（`MainActivity.onStart` 调 updateAll，未单独验证）。
+
+## 10. release 包冒烟（1.7.4，R8+shrink，x86_64，Redroid Android 13）
+
+`assembleRelease` 成功（x86_64 10.27 MB / arm64 10.54 MB / armv7 9.68 MB / x86 9.63 MB / universal 19.48 MB）。
+卸载 debug 后装 `app-x86_64-release.apk`（数据清空）：
+- 启动 → 主机页空态正常（无 R8 崩溃）；`dumpsys appwidget` 见 provider `HostsWidgetReceiver`（Glance 在 R8 后保留）。
+- 新建主机（名称/127.0.0.1/2222/demo/密码 x）→ 首次连接弹「确认主机指纹」→ 信任并继续 → 已连接 → `ls` → `ran: ls`（`1.7.4-release-terminal.png`）。
+- 终端菜单 →「文件 (SFTP)」→ 列出 `/` 两项 hello.txt / up.txt（SFTP 在 release 可用）。
+- 设置 → 导出配置（口令 test1234）→ SAF Save → 写入 `Download/yuy-ssh-backup (1).enc`（1104 B）。
+- 设置 → 导入配置 → 选该文件 → 口令 → 「密钥同名冲突」选「跳过（推荐）」→「导入完成：连接 1 / 已知主机 1 / 密钥 0」（`1.7.4-release-backup-import.png`）。
+- 未验证：release 桌面小部件 pin 添加（debug 已验证）、release 下二维码/端口转发等其它流程、真机。
