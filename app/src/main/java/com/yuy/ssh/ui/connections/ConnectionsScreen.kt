@@ -1,5 +1,6 @@
 package com.yuy.ssh.ui.connections
 
+import androidx.compose.runtime.LaunchedEffect
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -121,6 +122,13 @@ fun ConnectionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(state.connections) {
+        val top = state.connections
+            .sortedByDescending { it.connection.lastUsedAt ?: 0L }
+            .take(4)
+            .map { it.connection.id to it.connection.name.ifBlank { it.connection.host } }
+        com.yuy.ssh.shortcut.AppShortcuts.sync(ctx, top)
+    }
     val wide = LocalConfiguration.current.screenWidthDp >= 840
     var detailId by remember { mutableStateOf<Long?>(null) }
     var qrFor by remember { mutableStateOf<ConnectionWithTags?>(null) }

@@ -90,6 +90,12 @@ fun YuySshApp() {
         PendingNav.openHostId.value = null
         navController.navigate("host?id=$id")
     }
+    val pendingTerminal by PendingNav.openTerminalId.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingTerminal) {
+        val id = pendingTerminal ?: return@LaunchedEffect
+        PendingNav.openTerminalId.value = null
+        navController.navigate("terminal?connectionId=$id")
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val showBottomBar = Dest.entries.any { it.route == currentDestination?.route }

@@ -76,5 +76,7 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(i: Intent?) {
         val id = i?.getLongExtra("hostId", -1L) ?: -1L
         if (id > 0) PendingNav.openHostId.value = id
+        val sid = com.yuy.ssh.shortcut.AppShortcuts.hostIdFrom(i)
+        if (sid > 0) PendingNav.openTerminalId.value = sid
     }
 }
