@@ -105,6 +105,7 @@ fun YuySshApp() {
         }
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
                 if (showBottomBar) FloatingCapsuleBar(
                     currentRoute = currentDestination?.route,
@@ -269,7 +270,7 @@ private fun FloatingCapsuleBar(currentRoute: String?, onSelect: (Dest) -> Unit) 
                 Dest.entries.forEach { dest ->
                     val selected = currentRoute == dest.route
                     val indicator by androidx.compose.animation.animateColorAsState(
-                        if (selected) cs.primary.copy(alpha = 0.20f) else Color.Transparent,
+                        if (selected) cs.primary.copy(alpha = if (com.yuy.ssh.ui.glass.LocalDarkScheme.current) 0.30f else 0.18f) else Color.Transparent,
                         label = "navIndicator",
                     )
                     val scale by androidx.compose.animation.core.animateFloatAsState(

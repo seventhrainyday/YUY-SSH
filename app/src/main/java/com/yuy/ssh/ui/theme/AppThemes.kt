@@ -86,7 +86,7 @@ object AppThemes {
 
     // ---- 墨夜青 (existing default) ----
     private val inkLight = light(
-        primary = Color(0xFF0E8A70), onPrimary = Color.White,
+        primary = Color(0xFF0C7D63), onPrimary = Color.White,
         container = Color(0xFFBFE8DC), onContainer = Color(0xFF111820),
         bg = Color(0xFFF5F7F9), surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111820),
         onSurfaceVariant = Color(0xFF5A6773), outline = Color(0xFFC9D4DD), outlineVariant = Color(0xFFDCE5EC),
@@ -94,7 +94,7 @@ object AppThemes {
     )
     private val inkDark = dark(
         primary = Color(0xFF35C4A0), onPrimary = Color(0xFF0B0F14),
-        container = Color(0xFF1E7A63), onContainer = Color(0xFFE6EDF3),
+        container = Color(0xFF16624F), onContainer = Color(0xFFE6EDF3),
         bg = Color(0xFF0B0F14), surface = Color(0xFF131A22), onSurface = Color(0xFFE6EDF3),
         onSurfaceVariant = Color(0xFF9AA7B4), outline = Color(0xFF2C3A47), outlineVariant = Color(0xFF22303D),
         tertiary = Color(0xFF7FB6FF), tertiaryContainer = Color(0xFF1B3A5C),

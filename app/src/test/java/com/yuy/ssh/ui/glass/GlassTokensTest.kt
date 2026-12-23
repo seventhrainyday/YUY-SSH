@@ -11,7 +11,7 @@ class GlassTokensTest {
         val darkDim = Glass.surfaceTint(dark = true, dim = true).alpha
         val light = Glass.surfaceTint(dark = false, dim = false).alpha
         val lightDim = Glass.surfaceTint(dark = false, dim = true).alpha
-        assertTrue(dark in 0.08f..0.25f)
+        assertTrue(dark in 0.05f..0.25f)
         assertTrue(darkDim > dark)
         assertTrue(light in 0.55f..0.70f)
         assertTrue(lightDim > light)

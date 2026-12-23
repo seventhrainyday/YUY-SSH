@@ -39,6 +39,21 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putFloat(K_FONT, v).apply()
     }
 
+    // ---- 5C: terminal font ----
+    private val _terminalFontId = MutableStateFlow(prefs.getString(K_TERM_FONT, null) ?: "system")
+    val terminalFontId: StateFlow<String> = _terminalFontId.asStateFlow()
+    fun setTerminalFontId(v: String) {
+        _terminalFontId.value = v
+        prefs.edit().putString(K_TERM_FONT, v).apply()
+    }
+
+    private val _terminalImportedFontPath = MutableStateFlow(prefs.getString(K_TERM_FONT_PATH, null))
+    val terminalImportedFontPath: StateFlow<String?> = _terminalImportedFontPath.asStateFlow()
+    fun setTerminalImportedFontPath(v: String) {
+        _terminalImportedFontPath.value = v
+        prefs.edit().putString(K_TERM_FONT_PATH, v).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -195,5 +210,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_GLASS_DIM = "glass_dim"
         const val K_WALLPAPER = "wallpaper_uri"
         const val K_TERM_FOLLOW = "terminal_follow_app"
+        const val K_TERM_FONT = "terminal_font_id"
+        const val K_TERM_FONT_PATH = "terminal_font_path"
     }
 }

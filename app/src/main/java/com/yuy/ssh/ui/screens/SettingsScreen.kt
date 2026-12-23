@@ -47,6 +47,7 @@ fun SettingsScreen(
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
+    val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
@@ -71,6 +72,10 @@ fun SettingsScreen(
     var themeDialog by remember { mutableStateOf(false) }
     var lockTimeoutDialog by remember { mutableStateOf(false) }
     var termThemeDialog by remember { mutableStateOf(false) }
+    var fontDialog by remember { mutableStateOf(false) }
+    val fontPick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) viewModel.importTerminalFont(uri) }
     var pinDialog by remember { mutableStateOf(false) }
     var pendingEnable by remember { mutableStateOf(false) }
     var exportDialog by remember { mutableStateOf(false) }
@@ -126,6 +131,8 @@ fun SettingsScreen(
 
         SectionHeader("终端")
         SettingsRow("终端配色", TerminalThemes.byId(terminalThemeId).label) { termThemeDialog = true }
+        SettingsRow("终端字体", com.yuy.ssh.ui.theme.TerminalFonts.labelFor(terminalFontId)) { fontDialog = true }
+        SettingsRow("导入字体（TTF / OTF）", "选文件") { fontPick.launch(arrayOf("*/*")) }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -226,6 +233,17 @@ fun SettingsScreen(
             selected = themeMode,
             onDismiss = { themeDialog = false },
             onPick = { viewModel.setThemeMode(it); themeDialog = false },
+        )
+    }
+    if (fontDialog) {
+        val fontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
+        OptionDialog(
+            title = "终端字体",
+            options = com.yuy.ssh.ui.theme.TerminalFonts.all.map { it.label to it.id } +
+                listOf("已导入字体" to com.yuy.ssh.ui.theme.TerminalFonts.IMPORTED_ID),
+            selected = fontId,
+            onDismiss = { fontDialog = false },
+            onPick = { viewModel.setTerminalFontId(it); fontDialog = false },
         )
     }
     if (termThemeDialog) {

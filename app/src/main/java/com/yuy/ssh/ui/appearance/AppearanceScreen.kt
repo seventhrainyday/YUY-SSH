@@ -224,7 +224,11 @@ fun ThemePreviewCard(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (spec.glass) Color.White.copy(alpha = 0.35f) else cs.surface)
+                        .background(
+                            if (!spec.glass) cs.surface
+                            else if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+                        )
+                        .border(1.dp, Color.White.copy(alpha = if (dark) 0.35f else 0.8f), RoundedCornerShape(10.dp))
                         .padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -260,15 +264,19 @@ fun ThemePreviewCard(
                         .fillMaxWidth()
                         .height(12.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (spec.glass) Color.White.copy(alpha = 0.35f) else cs.surface),
+                        .background(
+                            if (!spec.glass) cs.surface
+                            else if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.5f)
+                        )
+                        .border(1.dp, Color.White.copy(alpha = if (dark) 0.3f else 0.7f), RoundedCornerShape(50)),
                 )
             }
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(spec.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(spec.label, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, modifier = Modifier.weight(1f))
             if (selected) {
-                Text("已选", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("已选", style = MaterialTheme.typography.labelSmall, color = cs.primary)
             }
         }
         Text(
@@ -278,7 +286,7 @@ fun ThemePreviewCard(
                 else -> "浅/深玻璃"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = cs.onSurfaceVariant,
         )
     }
 }

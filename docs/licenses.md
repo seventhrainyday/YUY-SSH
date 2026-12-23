@@ -56,3 +56,7 @@ in the app classpath. New since M2 snapshot: zxing:core (Apache-2.0), androidx.c
 ## dev.chrisbanes.haze:haze:1.5.3 — Apache-2.0
 
 Backdrop blur (glass bars) in the glass material system (5B). Used with graceful fallback when blur is unavailable.
+
+## Fonts (app/src/main/res/font) — SIL Open Font License 1.1
+
+JetBrains Mono (JetBrains), Fira Code (tonsky), Cascadia Code (Microsoft). Bundled for the terminal font picker (5C).

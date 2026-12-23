@@ -26,6 +26,13 @@ object HostStyle {
         return avatarPalette[Math.floorMod(h, avatarPalette.size)]
     }
 
+    /** Squircle gradient (two stops) for the avatar badge, stable per key. */
+    fun avatarGradient(key: String): List<Color> {
+        val base = avatarColor(key)
+        val second = avatarPalette[(avatarPalette.indexOf(base) + 3) % avatarPalette.size]
+        return listOf(base, second)
+    }
+
     /**
      * Avatar key used by BOTH the host list and the host detail page:
      * group name when the host belongs to a group (same group = same colour),

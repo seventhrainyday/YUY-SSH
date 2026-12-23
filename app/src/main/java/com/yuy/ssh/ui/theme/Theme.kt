@@ -8,6 +8,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 
 enum class ThemeMode {
@@ -133,6 +136,17 @@ fun YuySshTheme(
         else -> spec.light
     }
     val glassOn = spec.glass && glassEnabled
+
+    // Keep system bar icons readable: dark theme -> light icons, light theme -> dark icons.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            val c = WindowCompat.getInsetsController(window, view)
+            c.isAppearanceLightStatusBars = !dark
+            c.isAppearanceLightNavigationBars = !dark
+        }
+    }
 
     val provider = androidx.compose.runtime.CompositionLocalProvider(
         com.yuy.ssh.ui.glass.LocalGlassEnabled provides glassOn,

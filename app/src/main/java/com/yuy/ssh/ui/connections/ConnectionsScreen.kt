@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -279,6 +282,21 @@ fun HostsContent(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 placeholder = { Text("搜索名称 / 主机 / 标签 / 备注") },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = if (com.yuy.ssh.ui.glass.LocalDarkScheme.current) 0.45f else 0.65f
+                    ),
+                    unfocusedContainerColor = com.yuy.ssh.ui.glass.Glass.surfaceTint(
+                        com.yuy.ssh.ui.glass.LocalDarkScheme.current,
+                        com.yuy.ssh.ui.glass.LocalGlassDim.current,
+                    ),
+                    focusedContainerColor = com.yuy.ssh.ui.glass.Glass.surfaceTint(
+                        com.yuy.ssh.ui.glass.LocalDarkScheme.current,
+                        com.yuy.ssh.ui.glass.LocalGlassDim.current,
+                    ),
+                ),
             )
 
             LazyRow(
@@ -393,11 +411,18 @@ fun HostsContent(
             }
         }
 
-        FloatingActionButton(
-            onClick = actions.onAdd,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        val csFab = MaterialTheme.colorScheme
+        val fabShape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 32)
+        Box(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).size(58.dp)
+                .shadow(10.dp, fabShape)
+                .clip(fabShape)
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(csFab.primary, csFab.tertiary)))
+                .border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))), fabShape)
+                .clickable(onClick = actions.onAdd),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "新建主机")
+            Icon(Icons.Filled.Add, contentDescription = "新建主机", tint = csFab.onPrimary)
         }
     }
 }
@@ -456,12 +481,16 @@ private fun HostCard(
         enableDismissFromStartToEnd = false,
         gesturesEnabled = !selecting,
         backgroundContent = {
-            Box(
-                modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Text("连接", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+            // Only draw the swipe background while actually swiping: the glass card is
+            // translucent, so a permanently drawn "连接" label bleeds through it.
+            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text("连接", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+                }
             }
         },
     ) {
@@ -583,12 +612,9 @@ private fun HostCard(
 
 @Composable
 private fun HostAvatar(name: String, key: String) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(HostStyle.avatarColor(key)),
-        contentAlignment = Alignment.Center,
+    com.yuy.ssh.ui.glass.GradientBadge(
+        colors = HostStyle.avatarGradient(key),
+        size = 42.dp,
     ) {
         Text(
             text = HostStyle.initialOf(name),

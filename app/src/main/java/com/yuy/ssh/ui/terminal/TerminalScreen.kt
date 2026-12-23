@@ -54,6 +54,7 @@ import org.connectbot.terminal.ComposeController
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -70,6 +71,7 @@ import com.yuy.ssh.data.entity.SnippetEntity
 import com.yuy.ssh.session.SessionManager
 import com.yuy.ssh.ui.snippets.SnippetUtils
 import com.yuy.ssh.ui.theme.TerminalThemes
+import com.yuy.ssh.ui.theme.TerminalFonts
 import kotlinx.coroutines.delay
 import org.connectbot.terminal.TerminalSearchBridge
 import org.connectbot.terminal.Terminal
@@ -95,6 +97,12 @@ fun TerminalScreen(
     var chromeVisible by remember { mutableStateOf(true) }
 
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
+    val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
+    val terminalImportedFont by viewModel.terminalImportedFontPath.collectAsStateWithLifecycle()
+    val ctxForFont = LocalContext.current
+    val termTypeface = remember(terminalFontId, terminalImportedFont) {
+        TerminalFonts.typefaceFor(ctxForFont, terminalFontId, terminalImportedFont)
+    }
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
@@ -261,6 +269,7 @@ fun TerminalScreen(
         if (emulator != null) {
             Terminal(
                 terminalEmulator = emulator,
+                typeface = termTypeface,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 backgroundColor = termTheme.background,
                 foregroundColor = termTheme.foreground,

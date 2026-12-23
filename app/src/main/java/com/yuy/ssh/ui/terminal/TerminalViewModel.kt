@@ -28,6 +28,8 @@ class TerminalViewModel @Inject constructor(
     val hostKeyPrompt: StateFlow<HostKeyPrompt?> = sessions.hostKeyPrompt
 
     val terminalThemeId = appSettings.terminalThemeId
+    val terminalFontId = appSettings.terminalFontId
+    val terminalImportedFontPath = appSettings.terminalImportedFontPath
     val terminalFontSp = appSettings.terminalFontSp
     val keepScreenOn = appSettings.keepScreenOn
     val keyboardTwoRows = appSettings.keyboardTwoRows
@@ -63,6 +65,7 @@ class TerminalViewModel @Inject constructor(
     fun applyTerminalTheme(id: String) = sessions.applyTerminalTheme(id)
     fun nudgeFont(delta: Float) =
         appSettings.setTerminalFontSp((appSettings.terminalFontSp.value + delta).coerceIn(8f, 24f))
+    fun setTerminalFontId(id: String) = appSettings.setTerminalFontId(id)
     fun setKeepScreenOn(v: Boolean) = appSettings.setKeepScreenOn(v)
     fun setKeyboardTwoRows(v: Boolean) = appSettings.setKeyboardTwoRows(v)
     fun setKeyboardKeyOrder(labels: List<String>) = appSettings.setKeyboardKeyOrder(labels)

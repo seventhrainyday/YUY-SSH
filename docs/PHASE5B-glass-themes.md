@@ -41,3 +41,13 @@
 - 动态取色 + 自定义强调色板（目前仅 Material You 开关）
 - API 26–30 降级截图、中端机滚动帧率实测
 - 每套主题的「主机列表 / 工具页 / 设置外观页 / 终端页」四联截图（目前只截了主机列表 + 外观页，3 套主题）
+
+## 首版截图审查修复（P0/P1/P2）
+- **P0 深色文字不可读**：根因 = `Scaffold(containerColor = Color.Transparent)` 使 `contentColorFor()` 回落到 `LocalContentColor` 默认黑色；改为显式 `contentColor = colorScheme.onBackground`。另加状态栏/导航栏图标明暗跟随（`WindowCompat` + `isAppearanceLightStatusBars/NavigationBars`），修复深色下状态栏黑字黑底。
+- **P0 外观页预览卡**：主题名/副标题改用**预览主题自身**的 `cs.onSurface / onSurfaceVariant / primary`，不跟随当前 App 主题。
+- **P0 主机卡右侧重叠**：根因 = SwipeToDismissBox 的 `backgroundContent`（含「连接」文字）常驻绘制，透过半透明玻璃卡渗出；改为仅 `dismissDirection != Settled` 时绘制。长主机名 ellipsize 验证通过。
+- **P0 对比度自检**：新增 `AppThemeContrastTest`（每主题 × 浅/深 × 8 个角色，正文 ≥4.5、强调 ≥3.0），修正 ink/plain 浅色 primary `#0E8A70 → #0C7D63`（5.09:1）、深色 primaryContainer `#1E7A63 → #16624F`（6.14:1），全部通过（见测试输出表）。
+- **P1 深色玻璃**：`Glass.surfaceTint` 深色 0.10 → 0.075（dim 0.17）；描边高光 0.42 → 0.52；深色壁纸加青绿 `#2FE3B8`、蓝紫 `#6C5CE7` 柔光光斑。
+- **P1 图标容器**：`HostStyle.avatarGradient(key)` 稳定双色渐变；主机头像与工具页图标改 `GradientBadge`（squircle + 渐变 + 高光描边 + 白字）；外观页深色预览卡内模拟卡与底栏改半透明玻璃（原为灰实心条）。
+- **P2**：底栏选中胶囊用当前主题 `primary`（26清新=蓝）；FAB 改主题渐变（primary→tertiary）+ 白加号 + 玻璃描边；搜索框改玻璃容器 + 浅色下描边 alpha 0.65；浅色 chips 选中态用 `primary`。
+- 截图：`glass-26fresh-hosts.png`（含长主机名）、`glass-liquid-hosts.png`、`glass-appearance-light.png`、`glass-appearance-dark.png`。

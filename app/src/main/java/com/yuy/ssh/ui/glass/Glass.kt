@@ -59,17 +59,17 @@ object Glass {
 
     /** Card/surface tint: translucent white on light, translucent dark on dark. */
     fun surfaceTint(dark: Boolean, dim: Boolean): Color = when {
-        dark && !dim -> Color.White.copy(alpha = 0.10f)
-        dark && dim -> Color.White.copy(alpha = 0.20f)
+        dark && !dim -> Color.White.copy(alpha = 0.075f)
+        dark && dim -> Color.White.copy(alpha = 0.17f)
         !dark && !dim -> Color.White.copy(alpha = 0.60f)
         else -> Color.White.copy(alpha = 0.84f)
     }
 
     fun borderBrush(dark: Boolean): Brush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = if (dark) 0.42f else 0.95f),
+            Color.White.copy(alpha = if (dark) 0.52f else 0.95f),
             Color.White.copy(alpha = 0.04f),
-            Color.White.copy(alpha = if (dark) 0.18f else 0.45f),
+            Color.White.copy(alpha = if (dark) 0.22f else 0.45f),
         ),
     )
 
@@ -135,6 +135,27 @@ fun GlassBackground(
                     radius = w * 0.6f,
                     center = Offset(w * 0.85f, h * 0.8f),
                 )
+                if (dark) {
+                    // deep glow blobs: teal (left) + blue-purple (right) for depth
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF2FE3B8).copy(alpha = 0.20f), Color.Transparent),
+                            center = Offset(w * 0.12f, h * 0.62f),
+                            radius = w * 0.62f,
+                        ),
+                        radius = w * 0.62f,
+                        center = Offset(w * 0.12f, h * 0.62f),
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF6C5CE7).copy(alpha = 0.30f), Color.Transparent),
+                            center = Offset(w * 0.9f, h * 0.3f),
+                            radius = w * 0.7f,
+                        ),
+                        radius = w * 0.7f,
+                        center = Offset(w * 0.9f, h * 0.3f),
+                    )
+                }
             }
         }
         if (enabled && bitmap != null) {

@@ -51,6 +51,24 @@ class SettingsViewModel @Inject constructor(
     // ---- appearance / terminal prefs ----
     val themeMode = appSettings.themeMode
     val terminalThemeId = appSettings.terminalThemeId
+    val terminalFontId = appSettings.terminalFontId
+    fun setTerminalFontId(id: String) = appSettings.setTerminalFontId(id)
+
+    /** Copies a user-picked TTF/OTF into app files and selects it. */
+    fun importTerminalFont(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dst = File(context.filesDir, "terminal_font_imported.ttf")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    dst.outputStream().use { out -> input.copyTo(out) }
+                } ?: return@runCatching
+                appSettings.setTerminalImportedFontPath(dst.absolutePath)
+                appSettings.setTerminalFontId(com.yuy.ssh.ui.theme.TerminalFonts.IMPORTED_ID)
+            }.onFailure {
+                DiagLog.add("font", "导入字体失败: " + it.javaClass.simpleName)
+            }
+        }
+    }
     val terminalFontSp = appSettings.terminalFontSp
     val keepScreenOn = appSettings.keepScreenOn
     val keyboardTwoRows = appSettings.keyboardTwoRows
