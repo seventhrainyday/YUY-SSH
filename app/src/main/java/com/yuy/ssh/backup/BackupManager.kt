@@ -14,6 +14,7 @@ import com.yuy.ssh.data.entity.ProxyType
 import com.yuy.ssh.data.entity.SnippetEntity
 import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
+import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.data.repo.PortForwardRepository
 import com.yuy.ssh.data.repo.SnippetRepository
 import androidx.room.withTransaction
@@ -45,6 +46,7 @@ class BackupManager @Inject constructor(
     private val identityDao: IdentityDao,
     private val db: AppDatabase,
     private val secretsStore: SecretsStore,
+    private val appSettings: AppSettings,
 ) {
     suspend fun exportEncrypted(passphrase: String): String {
         val data = buildBackupData()
@@ -139,6 +141,20 @@ class BackupManager @Inject constructor(
             proxies = backupProxies,
             portForwards = backupForwards,
             identities = backupIdentities,
+            settings = BackupSettings(
+                themeMode = appSettings.themeMode.value.name,
+                appThemeId = appSettings.appThemeId.value,
+                terminalThemeId = appSettings.terminalThemeId.value,
+                terminalFontSp = appSettings.terminalFontSp.value,
+                keepScreenOn = appSettings.keepScreenOn.value,
+                keyboardTwoRows = appSettings.keyboardTwoRows.value,
+                haptics = appSettings.haptics.value,
+                keyboardKeyOrder = appSettings.keyboardKeyOrder.value,
+                glassEnabled = appSettings.glassEnabled.value,
+                glassDim = appSettings.glassDim.value,
+                terminalFollowApp = appSettings.terminalFollowApp.value,
+                dynamicColor = appSettings.dynamicColor.value,
+            ),
         )
     }
 
@@ -256,6 +272,8 @@ class BackupManager @Inject constructor(
             fwdCount++
         }
 
+        data.settings?.let { st -> applySettings(st) }
+
         return ImportSummary(
             connections = data.connections.size,
             snippets = snipCount,
@@ -265,6 +283,21 @@ class BackupManager @Inject constructor(
             identities = identityNameToId.size,
             warnings = warnings,
         )
+    }
+
+    private fun applySettings(st: BackupSettings) {
+        if (st.appThemeId.isNotBlank()) appSettings.setAppThemeId(st.appThemeId)
+        if (st.themeMode.isNotBlank()) com.yuy.ssh.ui.theme.ThemeMode.fromName(st.themeMode).let { appSettings.setThemeMode(it) }
+        if (st.terminalFontSp > 0f) appSettings.setTerminalFontSp(st.terminalFontSp.coerceIn(8f, 24f))
+        st.keepScreenOn?.let { appSettings.setKeepScreenOn(it) }
+        st.keyboardTwoRows?.let { appSettings.setKeyboardTwoRows(it) }
+        st.haptics?.let { appSettings.setHaptics(it) }
+        if (st.keyboardKeyOrder.isNotEmpty()) appSettings.setKeyboardKeyOrder(st.keyboardKeyOrder)
+        st.glassEnabled?.let { appSettings.setGlassEnabled(it) }
+        st.glassDim?.let { appSettings.setGlassDim(it) }
+        st.terminalFollowApp?.let { appSettings.setTerminalFollowApp(it) }
+        st.dynamicColor?.let { appSettings.setDynamicColor(it) }
+        if (st.terminalThemeId.isNotBlank()) appSettings.setTerminalThemeId(st.terminalThemeId)
     }
 
     private suspend fun insertIdentity(bi: BackupIdentity, name: String): Long {

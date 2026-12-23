@@ -52,3 +52,7 @@ Daily expiry-reminder scheduling (4B).
 coordinates remain permissive (Apache-2.0 / BSD-style / MIT / BouncyCastle MIT-like). No copyleft
 in the app classpath. New since M2 snapshot: zxing:core (Apache-2.0), androidx.camera:*:1.4.1
 (Apache-2.0), androidx.work (Apache-2.0), androidx.hilt:hilt-navigation-compose (Apache-2.0).
+
+## dev.chrisbanes.haze:haze:1.5.3 — Apache-2.0
+
+Backdrop blur (glass bars) in the glass material system (5B). Used with graceful fallback when blur is unavailable.

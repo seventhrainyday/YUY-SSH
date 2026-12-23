@@ -10,6 +10,33 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.yuy.ssh.ui.glass.GlassBackground
+import com.yuy.ssh.ui.glass.GlassBar
+import com.yuy.ssh.ui.glass.LocalAppTheme
+import com.yuy.ssh.ui.glass.LocalHazeState
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,29 +94,30 @@ fun YuySshApp() {
     val currentDestination = backStackEntry?.destination
     val showBottomBar = Dest.entries.any { it.route == currentDestination?.route }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    Dest.entries.forEach { dest ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(dest.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(dest.icon, contentDescription = null) },
-                            label = { Text(stringResource(dest.labelRes)) },
-                        )
-                    }
-                }
-            }
+    val hazeState = remember { HazeState() }
+    val spec = LocalAppTheme.current
+    val wallpaperUri = com.yuy.ssh.ui.glass.LocalWallpaperUri.current
+
+    CompositionLocalProvider(LocalHazeState provides hazeState) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (spec != null) {
+            GlassBackground(spec = spec, imageUri = wallpaperUri, modifier = Modifier.matchParentSize())
         }
-    ) { innerPadding ->
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                if (showBottomBar) FloatingCapsuleBar(
+                    currentRoute = currentDestination?.route,
+                    onSelect = { dest ->
+                        navController.navigate(dest.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = Dest.Hosts.route,
@@ -164,7 +192,7 @@ fun YuySshApp() {
                 )
             }
             composable(Dest.Settings.route) {
-                SettingsScreen()
+                SettingsScreen(onOpenAppearance = { navController.navigate("appearance") })
             }
             composable("snippets") {
                 SnippetsScreen(onBack = { navController.popBackStack() })
@@ -183,6 +211,9 @@ fun YuySshApp() {
                     onBack = { navController.popBackStack() },
                     onScan = { navController.navigate("qr-scan") },
                 )
+            }
+            composable("appearance") {
+                com.yuy.ssh.ui.appearance.AppearanceScreen(onBack = { navController.popBackStack() })
             }
             composable("qr-scan") {
                 QrScanScreen(onBack = { navController.popBackStack() })
@@ -215,6 +246,66 @@ fun YuySshApp() {
                 ),
             ) {
                 SftpScreen(onBack = { navController.popBackStack() })
+            }
+        }
+    }
+    }
+    }
+}
+
+@Composable
+private fun FloatingCapsuleBar(currentRoute: String?, onSelect: (Dest) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassBar(shape = shape, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Dest.entries.forEach { dest ->
+                    val selected = currentRoute == dest.route
+                    val indicator by androidx.compose.animation.animateColorAsState(
+                        if (selected) cs.primary.copy(alpha = 0.20f) else Color.Transparent,
+                        label = "navIndicator",
+                    )
+                    val scale by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f),
+                        label = "navScale",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(indicator)
+                            .clickable { onSelect(dest) }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement =Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            dest.icon,
+                            contentDescription = stringResource(dest.labelRes),
+                            tint = if (selected) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp).then(
+                                Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                            ),
+                        )
+                        if (selected) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(dest.labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

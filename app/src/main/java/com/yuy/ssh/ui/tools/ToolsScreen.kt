@@ -69,7 +69,7 @@ fun ToolsContent(
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
         )
-        Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        com.yuy.ssh.ui.glass.GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Column {
                 ToolRow(
                     Icons.Filled.Code, "命令片段", "分类保存、一键发送",

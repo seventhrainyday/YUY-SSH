@@ -12,6 +12,7 @@ import com.yuy.ssh.data.repo.ConnectionInput
 import com.yuy.ssh.data.repo.ConnectionRepository
 import com.yuy.ssh.data.repo.PortForwardRepository
 import com.yuy.ssh.data.repo.SnippetRepository
+import com.yuy.ssh.data.settings.AppSettings
 import com.yuy.ssh.ssh.ConnectionConfigFactory
 import com.yuy.ssh.ssh.SshAuth
 import kotlinx.coroutines.flow.first
@@ -54,6 +55,7 @@ class BackupV2IdentitiesTest {
             identityDao = db.identityDao(),
             db = db,
             secretsStore = secrets,
+            appSettings = AppSettings(ApplicationProvider.getApplicationContext()),
         )
         return Env(db, secrets, repo, bm)
     }

@@ -33,6 +33,11 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
         setContent {
             val themeMode by appSettings.themeMode.collectAsStateWithLifecycle()
+            val appThemeId by appSettings.appThemeId.collectAsStateWithLifecycle()
+            val dynamicColor by appSettings.dynamicColor.collectAsStateWithLifecycle()
+            val glassEnabled by appSettings.glassEnabled.collectAsStateWithLifecycle()
+            val glassDim by appSettings.glassDim.collectAsStateWithLifecycle()
+            val wallpaperUri by appSettings.wallpaperUri.collectAsStateWithLifecycle()
             val secureScreen by appSettings.secureScreen.collectAsStateWithLifecycle()
             LaunchedEffect(secureScreen) {
                 if (secureScreen) {
@@ -41,7 +46,14 @@ class MainActivity : FragmentActivity() {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
             }
-            YuySshTheme(themeMode = themeMode) {
+            YuySshTheme(
+                themeMode = themeMode,
+                appThemeId = appThemeId,
+                dynamicColor = dynamicColor,
+                glassEnabled = glassEnabled,
+                glassDim = glassDim,
+                wallpaperUri = wallpaperUri,
+            ) {
                 val locked by appLockManager.locked.collectAsStateWithLifecycle()
                 if (locked) {
                     LockScreen(

@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
+    onOpenAppearance: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -120,6 +121,7 @@ fun SettingsScreen(
         )
 
         SectionHeader("外观")
+        SettingsRow("外观（玻璃主题 / 壁纸 / 动态取色）", "外观页") { onOpenAppearance() }
         SettingsRow("主题模式", themeLabel(themeMode)) { themeDialog = true }
 
         SectionHeader("终端")
@@ -232,7 +234,7 @@ fun SettingsScreen(
             options = TerminalThemes.all.map { it.label to it.id },
             selected = terminalThemeId,
             onDismiss = { termThemeDialog = false },
-            onPick = { viewModel.setTerminalTheme(it); termThemeDialog = false },
+            onPick = { viewModel.setTerminalThemeManual(it); termThemeDialog = false },
         )
     }
     if (pinDialog) {

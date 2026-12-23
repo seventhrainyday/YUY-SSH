@@ -105,21 +105,48 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.lg),
 )
 
-/** App theme supporting dark / light / follow-system. */
+/** App theme: glass app themes (5B) + mode + dynamic colour + glass switches. */
 @Composable
 fun YuySshTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    appThemeId: String = AppThemes.DEFAULT_ID,
+    dynamicColor: Boolean = false,
+    glassEnabled: Boolean = true,
+    glassDim: Boolean = false,
+    wallpaperUri: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val spec = AppThemes.byId(appThemeId)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val dark = when {
+        spec.darkOnly -> true
+        themeMode == ThemeMode.DARK -> true
+        themeMode == ThemeMode.LIGHT -> false
+        else -> systemDark
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    val useDynamic = dynamicColor && android.os.Build.VERSION.SDK_INT >= 31
+    val scheme = when {
+        useDynamic && dark -> androidx.compose.material3.dynamicDarkColorScheme(context)
+        useDynamic -> androidx.compose.material3.dynamicLightColorScheme(context)
+        dark -> spec.dark
+        else -> spec.light
+    }
+    val glassOn = spec.glass && glassEnabled
+
+    val provider = androidx.compose.runtime.CompositionLocalProvider(
+        com.yuy.ssh.ui.glass.LocalGlassEnabled provides glassOn,
+        com.yuy.ssh.ui.glass.LocalGlassDim provides glassDim,
+        com.yuy.ssh.ui.glass.LocalDarkScheme provides dark,
+        com.yuy.ssh.ui.glass.LocalAppTheme provides spec,
+        com.yuy.ssh.ui.glass.LocalWallpaperUri provides wallpaperUri,
+    ) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
+    provider
 }

@@ -47,6 +47,22 @@ data class BackupPortForward(
     val autoStart: Boolean,
 )
 
+/** App settings carried in the backup (5B: fixes "backup without settings"). */
+data class BackupSettings(
+    val themeMode: String = "",
+    val appThemeId: String = "",
+    val terminalThemeId: String = "",
+    val terminalFontSp: Float = 0f,
+    val keepScreenOn: Boolean? = null,
+    val keyboardTwoRows: Boolean? = null,
+    val haptics: Boolean? = null,
+    val keyboardKeyOrder: List<String> = emptyList(),
+    val glassEnabled: Boolean? = null,
+    val glassDim: Boolean? = null,
+    val terminalFollowApp: Boolean? = null,
+    val dynamicColor: Boolean? = null,
+)
+
 data class BackupData(
     val version: Int = 3,
     val connections: List<BackupConnection> = emptyList(),
@@ -55,6 +71,7 @@ data class BackupData(
     val proxies: List<BackupProxy> = emptyList(),
     val portForwards: List<BackupPortForward> = emptyList(),
     val identities: List<BackupIdentity> = emptyList(),
+    val settings: BackupSettings? = null,
 )
 
 /** JSON (de)serialization for [BackupData] using android org.json. */
@@ -140,6 +157,23 @@ object BackupCodec {
         }
         root.put("identities", ids)
 
+        data.settings?.let { st ->
+            root.put("settings", JSONObject().apply {
+                put("themeMode", st.themeMode)
+                put("appThemeId", st.appThemeId)
+                put("terminalThemeId", st.terminalThemeId)
+                put("terminalFontSp", st.terminalFontSp.toDouble())
+                st.keepScreenOn?.let { put("keepScreenOn", it) }
+                st.keyboardTwoRows?.let { put("keyboardTwoRows", it) }
+                st.haptics?.let { put("haptics", it) }
+                put("keyboardKeyOrder", JSONArray(st.keyboardKeyOrder))
+                st.glassEnabled?.let { put("glassEnabled", it) }
+                st.glassDim?.let { put("glassDim", it) }
+                st.terminalFollowApp?.let { put("terminalFollowApp", it) }
+                st.dynamicColor?.let { put("dynamicColor", it) }
+            })
+        }
+
         return root.toString()
     }
 
@@ -220,6 +254,24 @@ object BackupCodec {
                     destHost = o.optString("destHost"),
                     destPort = o.optInt("destPort", 0),
                     autoStart = o.optBoolean("autoStart", false),
+                )
+            },
+            settings = root.optJSONObject("settings")?.let { o ->
+                BackupSettings(
+                    themeMode = o.optString("themeMode"),
+                    appThemeId = o.optString("appThemeId"),
+                    terminalThemeId = o.optString("terminalThemeId"),
+                    terminalFontSp = o.optDouble("terminalFontSp", 0.0).toFloat(),
+                    keepScreenOn = if (o.has("keepScreenOn")) o.optBoolean("keepScreenOn") else null,
+                    keyboardTwoRows = if (o.has("keyboardTwoRows")) o.optBoolean("keyboardTwoRows") else null,
+                    haptics = if (o.has("haptics")) o.optBoolean("haptics") else null,
+                    keyboardKeyOrder = (0 until (o.optJSONArray("keyboardKeyOrder")?.length() ?: 0)).map { k ->
+                        o.optJSONArray("keyboardKeyOrder")!!.optString(k)
+                    },
+                    glassEnabled = if (o.has("glassEnabled")) o.optBoolean("glassEnabled") else null,
+                    glassDim = if (o.has("glassDim")) o.optBoolean("glassDim") else null,
+                    terminalFollowApp = if (o.has("terminalFollowApp")) o.optBoolean("terminalFollowApp") else null,
+                    dynamicColor = if (o.has("dynamicColor")) o.optBoolean("dynamicColor") else null,
                 )
             },
             identities = (0 until (root.optJSONArray("identities")?.length() ?: 0)).map { i ->

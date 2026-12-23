@@ -1,6 +1,8 @@
 package com.yuy.ssh.data.settings
 
 import android.content.Context
+import android.content.res.Configuration
+import com.yuy.ssh.ui.theme.AppThemes
 import com.yuy.ssh.ui.theme.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +13,7 @@ import javax.inject.Singleton
 
 /** Small preference store for appearance / terminal options (SharedPreferences). */
 @Singleton
-class AppSettings @Inject constructor(@ApplicationContext context: Context) {
+class AppSettings @Inject constructor(@ApplicationContext private val context: Context) {
 
     private val prefs = context.getSharedPreferences("yuy_settings", Context.MODE_PRIVATE)
 
@@ -20,6 +22,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
     fun setThemeMode(v: ThemeMode) {
         _themeMode.value = v
         prefs.edit().putString(K_THEME, v.name).apply()
+        applyTerminalFollowIfNeeded()
     }
 
     private val _terminalThemeId = MutableStateFlow(prefs.getString(K_TERM_THEME, null) ?: "midnight")
@@ -100,6 +103,80 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         prefs.edit().putBoolean(K_CLEAR_CLIP, v).apply()
     }
 
+    // ---- 5B: app theme (glass), dynamic colour, glass switches, terminal follow ----
+
+    private val _appThemeId = MutableStateFlow(prefs.getString(K_APP_THEME, null) ?: AppThemes.DEFAULT_ID)
+    val appThemeId: StateFlow<String> = _appThemeId.asStateFlow()
+    fun setAppThemeId(v: String) {
+        _appThemeId.value = v
+        prefs.edit().putString(K_APP_THEME, v).apply()
+        applyTerminalFollowIfNeeded()
+    }
+
+    private val _dynamicColor = MutableStateFlow(prefs.getBoolean(K_DYN, false))
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
+    fun setDynamicColor(v: Boolean) {
+        _dynamicColor.value = v
+        prefs.edit().putBoolean(K_DYN, v).apply()
+    }
+
+    private val _glassEnabled = MutableStateFlow(prefs.getBoolean(K_GLASS, true))
+    val glassEnabled: StateFlow<Boolean> = _glassEnabled.asStateFlow()
+    fun setGlassEnabled(v: Boolean) {
+        _glassEnabled.value = v
+        prefs.edit().putBoolean(K_GLASS, v).apply()
+    }
+
+    private val _glassDim = MutableStateFlow(prefs.getBoolean(K_GLASS_DIM, false))
+    val glassDim: StateFlow<Boolean> = _glassDim.asStateFlow()
+    fun setGlassDim(v: Boolean) {
+        _glassDim.value = v
+        prefs.edit().putBoolean(K_GLASS_DIM, v).apply()
+    }
+
+    private val _wallpaperUri = MutableStateFlow(prefs.getString(K_WALLPAPER, null))
+    val wallpaperUri: StateFlow<String?> = _wallpaperUri.asStateFlow()
+    fun setWallpaperUri(v: String?) {
+        _wallpaperUri.value = v
+        prefs.edit().apply { if (v == null) remove(K_WALLPAPER) else putString(K_WALLPAPER, v) }.apply()
+    }
+
+    private val _terminalFollowApp = MutableStateFlow(prefs.getBoolean(K_TERM_FOLLOW, false))
+    val terminalFollowApp: StateFlow<Boolean> = _terminalFollowApp.asStateFlow()
+    fun setTerminalFollowApp(v: Boolean) {
+        _terminalFollowApp.value = v
+        prefs.edit().putBoolean(K_TERM_FOLLOW, v).apply()
+        if (v) applyTerminalFollowIfNeeded()
+    }
+
+    /** Manual terminal theme choice turns "follow app theme" off. */
+    fun setTerminalThemeIdManual(v: String) {
+        if (_terminalFollowApp.value) {
+            _terminalFollowApp.value = false
+            prefs.edit().putBoolean(K_TERM_FOLLOW, false).apply()
+        }
+        setTerminalThemeId(v)
+    }
+
+    fun isDarkResolved(): Boolean {
+        val spec = AppThemes.byId(_appThemeId.value)
+        return when {
+            spec.darkOnly -> true
+            _themeMode.value == ThemeMode.DARK -> true
+            _themeMode.value == ThemeMode.LIGHT -> false
+            else -> (context.applicationContext.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    /** 5B: when "terminal follows app theme" is on, keep terminalThemeId in sync. */
+    fun applyTerminalFollowIfNeeded() {
+        if (!_terminalFollowApp.value) return
+        val spec = AppThemes.byId(_appThemeId.value)
+        val paired = AppThemes.pairedTerminal(spec, isDarkResolved())
+        if (_terminalThemeId.value != paired) setTerminalThemeId(paired)
+    }
+
     private companion object {
         const val K_THEME = "theme_mode"
         const val K_TERM_THEME = "terminal_theme"
@@ -112,5 +189,11 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
         const val K_CLEAR_CLIP = "clear_clipboard_bg"
         const val K_EXPIRY_REMINDER = "expiry_reminder"
         const val K_FAV_SNIPPETS = "favorite_snippets"
+        const val K_APP_THEME = "app_theme"
+        const val K_DYN = "dynamic_color"
+        const val K_GLASS = "glass_enabled"
+        const val K_GLASS_DIM = "glass_dim"
+        const val K_WALLPAPER = "wallpaper_uri"
+        const val K_TERM_FOLLOW = "terminal_follow_app"
     }
 }
