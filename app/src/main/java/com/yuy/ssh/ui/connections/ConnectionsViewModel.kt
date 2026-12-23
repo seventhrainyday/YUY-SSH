@@ -1,5 +1,7 @@
 package com.yuy.ssh.ui.connections
 
+import com.yuy.ssh.data.entity.SnippetEntity
+import com.yuy.ssh.data.repo.SnippetRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yuy.ssh.data.entity.ConnectionEntity
@@ -75,7 +77,12 @@ private data class HostsControls(
 class ConnectionsViewModel @Inject constructor(
     private val repo: ConnectionRepository,
     private val configFactory: ConnectionConfigFactory,
+    snippetRepo: SnippetRepository,
 ) : ViewModel() {
+
+    /** 5D palette: snippets are searchable by title from the hosts page. */
+    val snippets: StateFlow<List<SnippetEntity>> = snippetRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val controls = MutableStateFlow(HostsControls())
     private val statuses = MutableStateFlow<Map<Long, HostStatus>>(emptyMap())

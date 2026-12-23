@@ -122,6 +122,7 @@ fun ConnectionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val snippets by viewModel.snippets.collectAsStateWithLifecycle()
     LaunchedEffect(state.connections) {
         val top = state.connections
             .sortedByDescending { it.connection.lastUsedAt ?: 0L }
@@ -167,7 +168,7 @@ fun ConnectionsScreen(
     if (wide) {
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f)) {
-                HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction)
+                HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction, snippets = snippets)
             }
             Box(modifier = Modifier.weight(1f)) {
                 val cw = state.connections.firstOrNull { it.connection.id == detailId }
@@ -192,7 +193,7 @@ fun ConnectionsScreen(
             }
         }
     } else {
-        HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction)
+        HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction, snippets = snippets)
     }
 
     pendingDelete?.let { cw ->
@@ -263,6 +264,7 @@ fun HostsContent(
     message: String? = null,
     actions: HostsActions = HostsActions(),
     onPaletteAction: (String) -> Unit = {},
+    snippets: List<com.yuy.ssh.data.entity.SnippetEntity> = emptyList(),
 ) {
     val now = remember { System.currentTimeMillis() }
     val rows = remember(state.connections, state.groups, state.collapsedGroups) { buildRows(state) }
@@ -318,7 +320,11 @@ fun HostsContent(
                 )
                 val q = state.query.trim()
                 val matched = actions.filter { it.first.contains(q, ignoreCase = true) || it.second.contains(q, ignoreCase = true) }
-                if (matched.isNotEmpty()) {
+                val snipMatched = snippets.filter {
+                    it.title.contains(q, ignoreCase = true) || it.command.contains(q, ignoreCase = true)
+                }.take(5)
+                if (matched.isNotEmpty() || snipMatched.isNotEmpty()) {
+                    val cctx = androidx.compose.ui.platform.LocalContext.current
                     com.yuy.ssh.ui.glass.GlassCard(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
@@ -330,6 +336,17 @@ fun HostsContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text("⚡ " + label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                            snipMatched.forEach { sn ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        copyText(cctx, sn.command)
+                                        android.widget.Toast.makeText(cctx, "已复制片段命令", android.widget.Toast.LENGTH_SHORT).show()
+                                    }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("⌘ " + sn.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
