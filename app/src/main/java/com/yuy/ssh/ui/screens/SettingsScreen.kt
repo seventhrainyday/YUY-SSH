@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(
     onOpenAppearance: () -> Unit = {},
+    onOpenSync: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -71,6 +72,9 @@ fun SettingsScreen(
     val lockEnabled by viewModel.lockEnabled.collectAsStateWithLifecycle()
     val biometricEnabled by viewModel.biometricEnabled.collectAsStateWithLifecycle()
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val syncSummary = if (!syncStatus.configured) "端到端加密 · 未配置"
+        else com.yuy.ssh.ui.sync.syncStateText(syncStatus)
     val message by viewModel.message.collectAsStateWithLifecycle()
     val importSummary by viewModel.importSummary.collectAsStateWithLifecycle()
 
@@ -243,6 +247,7 @@ fun SettingsScreen(
         SettingsGroup("数据") {
             SettingsRow("导出配置（加密）", "选择保存位置") { exportDialog = true }
             SettingsRow("导入配置（加密）", "从文件导入") { importLauncher.launch(arrayOf("*/*")) }
+            SettingsRow("同步（WebDAV）", syncSummary) { onOpenSync() }
             SettingsRow("导入 ssh_config", "") { sshDialog = true }
             SettingsRow("导出诊断包", "脱敏，不含密码/私钥") { viewModel.exportDiagnostics() }
         }

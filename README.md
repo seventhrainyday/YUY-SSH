@@ -6,7 +6,7 @@
 
 > 独立实现：功能与交互参考 JuiceSSH，但不含任何 JuiceSSH 的闭源代码、图标、素材或商标。
 
-**版本 1.8.1**（versionCode 36）· 阶段一–五完成 · 1.8.0 收尾 · 1.8.1 签名修复（5A 终端主题修复 · 5B 液态玻璃主题 · 5C 终端主题/字体/光标/行高/字距 · 5D OSC52/鼠标模式/日志录制/大屏分屏/动态快捷方式/命令面板/桌面小部件 · 1.7.3 终端复制增强）
+**版本 1.10.0**（versionCode 40）· 阶段一–五完成 · 阶段六：6A 认证中心 + 6B WebDAV 端到端加密同步（1.8.1 签名修复 · 1.8.2 阴影令牌 · 1.9.0/1.9.1 6A · 1.10.0 6B + 6A 遗留：证书认证 / 敏感操作指纹门 / 公钥二维码）
 
 ## 功能（已实测/可验证的部分）
 
@@ -29,7 +29,16 @@
   主机指纹首次确认（TOFU）+ 变更强警告；多级 ProxyJump；SOCKS5 / HTTP 代理
 - **终端**：xterm-256color、真彩色、中文 UTF-8 宽字符、纯文本复制、多标签多会话、
   前台服务保活、断线重连、keepalive、终端内搜索（可滚动到匹配）
-- **1.9.0（阶段六 6A，进行中）**：认证中心（身份/密钥/证书/密码 四 Tab）、主机编辑「选择身份」优先、SessionManager 按身份解析认证；DB v7。见 `docs/DEVICE-ACCEPTANCE.md` §17。
+- **1.10.0（6B WebDAV 同步 + 6A 遗留）**：
+  - **WebDAV 同步**：同步 主机/身份/密钥/证书/密码/片段/代理/端口转发/已知主机/设置（12 项）；用「同步密码」端到端加密（PBKDF2 120k + AES-256-GCM），服务器只存 Base64 密文；
+    三路合并（base 快照）+ 墓碑：一边改→用改的，两边都改或一删一改→**冲突三选一**（本地覆盖远程 / 远程覆盖本地 / **保留两份**：本地加密副本另存后可恢复），不静默覆盖；
+    删除主机上传墓碑，另一台同步后也删掉它、不复活；同步状态在主机页顶部可见（点击进同步页）；手动同步 + 自动同步（启动 / 改动防抖 4.5s / 联网恢复 / 回前台）；
+    断网静默记「离线 · 待补同步」，下次触发自动补传；设置→数据→「同步（WebDAV）」。见 `docs/DEVICE-ACCEPTANCE.md` §18。
+  - **证书认证真正上送**：mwiede/jsch 2.28.9 自带 OpenSSH 证书支持，CERT 身份把证书行 + 配对私钥一起交给 JSch（不再用私钥冒充）；
+    真实 OpenSSH（仅 TrustedUserCAKeys）与 Redroid App 内实测通过。
+  - **敏感操作验证门**：查看密码 / 导出私钥必须先过指纹（BiometricPrompt）或应用锁 PIN；两者都没有直接拒绝（未启用应用锁不再放行）。
+  - **公钥二维码导出**：认证中心→密钥→二维码（仅公钥，可复制/分享）。
+- **1.9.0（阶段六 6A）**：认证中心（身份/密钥/证书/密码 四 Tab）、主机编辑「选择身份」优先、SessionManager 按身份解析认证；DB v7。见 `docs/DEVICE-ACCEPTANCE.md` §17。
 - **1.9.1（6A 第二批）**：备份含认证数据（v4）、主机页证书到期徽标、连接测试用身份、私钥导出 PIN+警告、分享公钥
 - **1.8.1**：release 包签名修复（1.8.0 的 5 个 APK 未签名，已作废）；release keystore + keystore.properties（gitignore）+ CI Secrets 注入 + apksigner verify；升级路径实测通过
 - **1.8.0 收尾**：Trime 空白三步复查（系统设置/ hosts 页 / Terminal 全部复验）；多输入法矩阵（LatinIME/Trime/百度 已测项见 DEVICE-ACCEPTANCE §13，搜狗未测）；六类连接：Debian OpenSSH ✓、跳板机 ✓、SOCKS5 ✓、NAT 非标端口 ✓（模拟）、HTTP 代理 ⚠待确认、Alpine / IPv6-only 未测（环境）。
@@ -56,8 +65,16 @@
 - 二维码扫码：仅测过 zxing 解码单测，摄像头流程未在真机验证
 - 终端双指捏合调字号、全屏顶边上滑退出：代码已实现，Redroid 无法注入多点触控/拖动未触发（见 §11），以设置里的字号与「退出全屏」悬浮钮为准
 - 传输队列持久化只跨进程重启；posix-rename 未用（删除+rename 有极短窗口）
-- 备份不含 AppSettings / 片段收藏
-- WebDAV 同步、mosh 不在范围内
+- **同步的设备 B 验证方式**：本机无 KVM / 无第二模拟器，Redroid 又不能新建用户 → 「双设备」用 Robolectric 两套独立库/文件打真实 HTTP 验证，
+  Redroid 真机上的「另一台」由脚本按同一加密格式直接写 wsgidav 模拟（详见 DEVICE-ACCEPTANCE §18.1）。
+- **指纹弹窗未在真机验证**：Redroid 无指纹硬件；已验证的是「无 PIN 无指纹 → 拒绝」与 PIN 分支，BiometricPrompt 成功路径靠代码与旧版锁屏逻辑一致。
+- **WebDAV 实现范围**：只对单个文件 URL 做 GET/PUT + Basic 认证（不做 PROPFIND/MKCOL/ETag 条件写/分片/多文件）；
+  同一时刻多端并发上传时服务器最后写入者生效，靠客户端三路合并 + 冲突提示兜底；自建 http WebDAV 可用（`usesCleartextTraffic=true`，载荷本身是密文），建议 https。
+- **同步内容边界**：设置只含进入备份的 12 项（主题/终端配色/字号/键盘/玻璃等）；片段收藏、剪贴板历史、壁纸/导入字体路径、锁屏 PIN、同步配置本身不同步。
+- **冲突副本**：只存在本机 app 私有目录（加密，用同步密码才能恢复），不随同步上传；卸载 App 会丢。
+- **证书认证范围**：实测 ed25519 用户证书（`ssh-keygen` 签发、TrustedUserCAKeys 服务器）；RSA/ECDSA 证书、证书吊销（KRL）、host 证书未测。
+- 备份/同步不含片段收藏等（见上）
+- mosh 不在范围内
 
 ## 截图
 `docs/screenshots/`：
@@ -68,7 +85,8 @@
 Kotlin 2.4 · Compose Material3 · Hilt · Room · Coroutines ·
 SSH 引擎 `com.github.mwiede:jsch` · 终端模拟器 `termlib`（本地 fork，见 `termlib-fork/`）· BouncyCastle
 
-凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v6（`identities` 表 + `snippets.autoRun` / `connections.autoRunSnippets`；迁移 4→5、5→6 均有测试，无破坏性降级回退）。
+凭据仅以密文（AndroidKeystore AES-256-GCM）落库，不写日志。Room schema v7（`auth_identities` / `certificates` / `password_entries` + `connections.authIdentityId`；迁移 4→5、5→6、6→7 均有测试，无破坏性降级回退）。
+同步载荷用「同步密码」走 PBKDF2-HMAC-SHA256(120k) + AES-256-GCM；WebDAV 服务器上只有密文，本机 base 快照/冲突副本也加密存放。
 
 ## 构建
 ```bash

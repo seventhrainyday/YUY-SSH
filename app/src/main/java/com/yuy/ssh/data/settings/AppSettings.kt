@@ -17,6 +17,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     private val prefs = context.getSharedPreferences("yuy_settings", Context.MODE_PRIVATE)
 
+    /** 6B 自动同步：进入 BackupSettings 的设置项变化时触发同步（防抖由 SyncScheduler 做）。 */
+    val syncWatchFlows: List<kotlinx.coroutines.flow.Flow<*>>
+        get() = listOf(
+            themeMode, appThemeId, terminalThemeId, terminalFontSp, keepScreenOn, keyboardTwoRows,
+            haptics, keyboardKeyOrder, glassEnabled, glassDim, terminalFollowApp, dynamicColor,
+        )
+
     private val _themeMode = MutableStateFlow(ThemeMode.fromName(prefs.getString(K_THEME, null)))
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
     fun setThemeMode(v: ThemeMode) {

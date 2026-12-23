@@ -21,4 +21,7 @@ interface SnippetDao {
 
     @Delete
     suspend fun delete(snippet: SnippetEntity)
+
+    @Query("DELETE FROM snippets")
+    suspend fun clearAll()
 }

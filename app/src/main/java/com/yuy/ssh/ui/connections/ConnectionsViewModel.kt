@@ -81,7 +81,11 @@ class ConnectionsViewModel @Inject constructor(
     private val configFactory: ConnectionConfigFactory,
     snippetRepo: SnippetRepository,
     authDao: com.yuy.ssh.data.dao.AuthDao,
+    syncManager: com.yuy.ssh.sync.SyncManager,
 ) : ViewModel() {
+
+    /** 6B：同步状态（主机页顶部状态条 + 点击进同步页）。 */
+    val syncStatus: StateFlow<com.yuy.ssh.sync.SyncStatus> = syncManager.status
 
     /** 5D palette: snippets are searchable by title from the hosts page. */
     val snippets: StateFlow<List<SnippetEntity>> = snippetRepo.observeAll()

@@ -2,7 +2,7 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.8.0 / versionCode 35**（1.8.0：收尾轮 —— Trime 三步复查通过；多输入法矩阵（LatinIME/Trime/百度 已测项、搜狗未测）；六类连接 Debian/跳板/SOCKS5/NAT ✓、HTTP ⚠、Alpine/IPv6 未测；版本 1.8.0 + tag。1.7.5：终端页沉浸化 + 设置页密度 —— 顶栏合并 48dp 一条（返回/状态点+主机名/会话下拉/菜单/收起）、终端区边距 6dp/4dp 圆角 16dp、contentPadding 8dp、键盘栏按键 36dp + 4dp 内边距（单行常按键，搜索移入菜单，溢出横向滚动+右缘渐隐）、默认字号 12→9sp（竖屏 47→60 列）、双指捏合调字号并持久化、全屏模式（菜单→全屏，悬浮钮/顶边上滑退出）；设置：全局底部留白按 Scaffold 实际底栏高 +12dp（原 72dp+24dp 固定值）、行高 64→50dp、分组/标题间距收紧、浅色玻璃卡透明度 0.60→0.42 + 主色 22% 描边。1.7.4：5D 桌面小部件（Glance）—— 显示收藏/最近 5 台主机（名称 + user@host:port + 绿点），点主机直达其终端（复用 AppShortcuts.EXTRA_HOST_ID → PendingNav.openTerminalId）；设置页「关于」→「添加主屏幕小部件」一键 requestPinAppWidget；用 Hilt EntryPoint 读 ConnectionDao.topHostsForWidget；MainActivity.onStart 里 updateAll 刷新。1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.4 已打 GitHub release（Latest）。
+- 版本：**1.10.0 / versionCode 40**（阶段六 6B：WebDAV 同步 + 6A 三个遗留。1.9.1 / 39：6A 第二批。1.9.0 / 38：6A 认证中心。1.8.2 / 37：阴影令牌。1.8.0 / 35：收尾轮 —— Trime 三步复查通过；多输入法矩阵（LatinIME/Trime/百度 已测项、搜狗未测）；六类连接 Debian/跳板/SOCKS5/NAT ✓、HTTP ⚠、Alpine/IPv6 未测；版本 1.8.0 + tag。1.7.5：终端页沉浸化 + 设置页密度 —— 顶栏合并 48dp 一条（返回/状态点+主机名/会话下拉/菜单/收起）、终端区边距 6dp/4dp 圆角 16dp、contentPadding 8dp、键盘栏按键 36dp + 4dp 内边距（单行常按键，搜索移入菜单，溢出横向滚动+右缘渐隐）、默认字号 12→9sp（竖屏 47→60 列）、双指捏合调字号并持久化、全屏模式（菜单→全屏，悬浮钮/顶边上滑退出）；设置：全局底部留白按 Scaffold 实际底栏高 +12dp（原 72dp+24dp 固定值）、行高 64→50dp、分组/标题间距收紧、浅色玻璃卡透明度 0.60→0.42 + 主色 22% 描边。1.7.4：5D 桌面小部件（Glance）—— 显示收藏/最近 5 台主机（名称 + user@host:port + 绿点），点主机直达其终端（复用 AppShortcuts.EXTRA_HOST_ID → PendingNav.openTerminalId）；设置页「关于」→「添加主屏幕小部件」一键 requestPinAppWidget；用 Hilt EntryPoint 读 ConnectionDao.topHostsForWidget；MainActivity.onStart 里 updateAll 刷新。1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.4 已打 GitHub release（Latest）。
 - 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
 - GitHub release：**`v1.7.4` 已发布（Latest）**（5 个 ABI APK + notes `/opt/data/workspace/release_notes_v1.7.4.md`，累计 1.7.2–1.7.4）；v1.7.1、v1.7.0 也在。1.7.2/1.7.3 未单独发 release（并入 1.7.4 notes）。
 - 测试基线：**181 tests / 0 failed**（1.8.0 仅文档/版本号，无新单测）（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
@@ -54,11 +54,34 @@
 - 六类连接：见 §14 表。
 - 遗留（仍未做）：Alpine、IPv6-only、HTTP 代理流量确认、搜狗输入法、真机（物理机）验收、捏合/顶边上滑。
 
-## 阶段六（进行中）
+## 阶段六（6A 完成、6B 完成；1.10.0 / code 40）
 - 6A 已做：认证中心四类（身份/密钥/证书/密码）+ 主机选身份 + 连接按身份解析（DB v7，MIGRATION_6_7，测试 184/0，截图 1.9.0-6a-*）。
 - 6A 第二批（1.9.1）：备份含认证数据（v4）+ 主机页证书到期徽标 + 连接测试用身份 + 私钥导出 PIN/警告 + 分享公钥。
-- 6A 仍未做：证书真正上送 JSch（现用配对私钥）、BiometricPrompt 指纹、密码查看未启用应用锁只提示不拦截、密钥二维码。
-- 6B WebDAV 同步、6C mosh/Agent 转发/ssh config 导入、6D SFTP 双栏/在线编辑/小部件片段/性能对比：未开始。
+- **6A 三个遗留（1.10.0 已补）**：
+  - 证书真正上送 JSch：mwiede/jsch 2.28.9 自带 OpenSSH 证书支持（`OpenSshCertificateAwareIdentityFile`）；`SshAuth.PrivateKey.cert` 传证书行，
+    `JschEngine` 调 `addIdentity(name, pem, cert, pass)`，`SessionManager`/`ConnectionConfigFactory` 的 CERT 身份同时取配对私钥+证书。
+    实测：真实 OpenSSH（AuthorizedKeysFile none + TrustedUserCAKeys）下，JSch 带证书登录成功、裸私钥被拒（`CertAuthRealSshdTest`）；
+    Redroid App 内导入 CERT 身份 + 主机 cert-real → 终端 whoami=hermes（`1.10.0-6b-cert-auth-terminal.png`）。
+  - BiometricPrompt 门（`ui/lock/SensitiveGateDialog.kt`）：查看密码/导出私钥统一走「指纹 →（失败可）PIN → 都没有则拒绝」；未启用应用锁不再放行。
+    Redroid 无指纹硬件：验证了「无 PIN 无指纹 → 拒绝，只给取消」（两张 gate 截图）；指纹弹窗本身未在真机验证。
+  - 公钥二维码导出：认证中心→密钥→QR 图标（`PubkeyQrDialog`，仅公钥；`1.10.0-6b-pubkey-qr.png`）。
+- **6B WebDAV 同步（1.10.0）**：
+  - `sync/SyncModel.kt`：`SyncPayload`（data + tombstones + syncVersion + deviceId）、规范 JSON（Android JSONObject 无 equals → 用 key 排序串比较）、
+    三路合并（base=上次同步快照；一边改→用改的；两边改/一删一改→冲突）、墓碑（本地删除由 base 差集推导；保留 90 天；同名重建丢弃墓碑）、
+    设置字段级合并（同字段两边改以本地为准）。
+  - `sync/SyncManager.kt`：WebDAV GET/PUT + Basic（URL 以 / 结尾自动补 `yuy-ssh-sync.enc`）、`PassphraseCrypto` 端到端加密、
+    冲突三选一（本地覆盖 / 远程覆盖 / 保留两份→加密副本可恢复）、离线静默（OFFLINE+pending）、状态 StateFlow 持久化、base 快照与冲突副本均加密存私有目录。
+  - `sync/SyncScheduler.kt`：启动 / 回前台 / DB 失效+设置流变化防抖 4.5s / 网络恢复回调触发；应用导入合并结果后静默 4s 防自触发。
+  - `BackupManager.applySyncSnapshot`：清空同步范围表 → 全量重建（单事务）→ 删孤立密文；`SyncStorage` 由 `AppModule` 提供（测试可注入独立 prefs/目录）。
+  - UI：`ui/sync/SyncScreen.kt`（状态卡、配置、自动同步开关、冲突对话框、冲突副本列表+恢复）；主机页顶部同步状态条（点击进同步页）；
+    设置→数据→「同步（WebDAV）」；Manifest `usesCleartextTraffic=true`（载荷本身加密，便于自建 http WebDAV）。
+  - 测试：**204 / 0 failed**（+18：`SyncMergeTest` 12、`SyncManagerTest` 6（两套独立 Room/prefs/文件的「设备 A/B」打真实 HTTP 最小 WebDAV）；+2 `CertAuthRealSshdTest`（真实 sshd 夹具缺省则 Assume 跳过））。
+  - 真机验收（Redroid 13 + 真实 wsgidav 18081，详见 DEVICE-ACCEPTANCE §18）：首次上传/自动同步/拉取/冲突三选一/保留两份+恢复/
+    删除带墓碑不复活/离线待补同步并自动补上；服务器文件仅密文（原始字节无明文，同步密码可解、错口令解不开）。
+  - 设备 B 限制（如实）：本机无 KVM、无第二模拟器，Redroid 不能新建用户 → 设备 B 用 Robolectric 双实例真实 HTTP 测试 + 脚本模拟（同一加密格式 PUT 到 wsgidav）。
+- 6C mosh/Agent 转发/ssh config 导入（ssh_config 导入已有？见 README，6C 其余未做）、6D SFTP 双栏/在线编辑/小部件片段/性能对比：未开始。
+- 测试基线：**204 tests / 0 failed**（`./gradlew testDebugUnitTest`）。
+- 1.10.0 release 已打包并验证：5 ABI APK `apksigner verify` 通过（证书 SHA-256 同前）；Redroid 1.9.1→1.10.0 `install -r` 成功、数据保留。
 
 ## 下一步（按顺序）
 1. ~~桌面小部件（Glance）~~ — 1.7.4 已做（`e98c95a`），Redroid 实测见 DEVICE-ACCEPTANCE §9。
@@ -83,7 +106,7 @@
 - **备份要求（重要）**：把 `yuy-ssh-release.jks` 和 `keystore.properties` 复制到**至少两个离机位置**
   （密码管理器 / 加密 U 盘 / 离线备份）；**绝不进 git**。
   这把钥匙丢了 → 已装的 App 无法被新版覆盖，只能卸载重装（丢数据）。
-- 版本：**1.9.1 / versionCode 39**（阶段六 6A 认证中心：两批完成）（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
+- 版本：**1.10.0 / versionCode 40**（6B WebDAV 同步 + 6A 三个遗留；1.9.1/39 = 6A 第二批）（1.8.2：阴影令牌 —— 浅色阴影 alpha ≈1/3、elevation 8→2.5dp、ambient≈0 只留向下 spot；深色不变；玻璃关=最轻 1dp；终端框/卡片/顶栏底栏/FAB 统一走 `Glass.shadowFor`。1.8.1：（签名修复；1.8.0 的 5 个 APK 未签名无法安装，已作废）。
 
 ## 1.8.1 紧急修复：release 包签名
 - 1.8.0 发出去的 5 个 APK 没有签名（无 v1/v2/v3 块）→ 真机装报「解析软件包时出现问题 (33) packageInfo is null」。

@@ -54,6 +54,44 @@ class BackupManager @Inject constructor(
     private val secretsStore: SecretsStore,
     private val appSettings: AppSettings,
 ) {
+    /** 6B WebDAV 同步用：明文快照数据（调用方负责加密后再上传）。 */
+    suspend fun snapshotData(): BackupData = buildBackupData()
+
+    /**
+     * 6B：用合并后的快照替换本地同步范围的全部数据（单事务）。
+     * 顺序：记下旧密文别名 → 清空同步范围表 → 按快照全量导入 → 删掉不再被引用的旧密文。
+     * 同步配置自己的 WebDAV 密码/同步密码虽也在 secrets 表，但不属于被清空的表，
+     * 不在 oldAliases 里，不会被误删。
+     */
+    suspend fun applySyncSnapshot(data: BackupData): ImportSummary = db.withTransaction {
+        val oldAliases = collectSyncAliases()
+        clearSyncTables()
+        val summary = applyImport(data, IdentityConflict.OVERWRITE)
+        val kept = collectSyncAliases()
+        for (a in oldAliases) if (a !in kept) runCatching { secretsStore.delete(a) }
+        summary
+    }
+
+    private suspend fun collectSyncAliases(): Set<String> {
+        val out = HashSet<String>()
+        connectionRepo.observeConnections().first().forEach { it.connection.credentialAlias?.let(out::add) }
+        connectionRepo.observeProxies().first().forEach { it.passwordAlias?.let(out::add) }
+        identityDao.getAll().forEach { e -> e.secretAlias?.let(out::add); e.passphraseAlias?.let(out::add) }
+        authDao.getPasswords().forEach { it.secretAlias?.let(out::add) }
+        return out
+    }
+
+    private suspend fun clearSyncTables() {
+        portForwardRepository.clearAll()
+        connectionRepo.clearSyncTables()
+        snippetRepo.clearAll()
+        knownHostDao.clearAll()
+        identityDao.clearAll()
+        authDao.clearIdentities()
+        authDao.clearCertificates()
+        authDao.clearPasswords()
+    }
+
     suspend fun exportEncrypted(passphrase: String): String {
         val data = buildBackupData()
         val json = BackupCodec.encode(data)

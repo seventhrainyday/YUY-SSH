@@ -278,3 +278,83 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 - 测试 184 / 0 failed（BackupManager 构造多了 authDao → 两个备份测试已同步）。
 - 仍未做（如实）：证书真正上送 JSch（目前用配对私钥）；BiometricPrompt 指纹（只有 PIN）；密码查看在未启用应用锁时只提示不拦截；
   密钥二维码导出。
+
+
+## 18. 阶段六 6B（1.10.0 / code 40）：WebDAV 同步 + 6A 三个遗留（Redroid 13 x86_64）
+
+### 18.1 环境与设备
+
+- **设备 A（真机 UI）**：Redroid 13 x86_64（720×1280），release x86_64 **1.10.0** 覆盖安装自 1.9.1（`adb install -r` 成功；
+  原主机 upgrade-test、认证中心 6A 数据仍在 → 覆盖升级冒烟通过）。
+- **WebDAV 服务器（真实，非 mock）**：本机 `wsgidav`（`pip --target /opt/data/home/webdav-py wsgidav cheroot`），
+  `127.0.0.1:18081`，Basic 认证（yuy / yuy-dav-pass），目录 `/dav` → `/opt/data/home/webdav-root`；
+  Redroid 通过 `adb reverse tcp:18081 tcp:18081` 访问 `http://127.0.0.1:18081/dav/yuy-ssh-sync.enc`。
+  服务器校验：无认证 GET → 401，认证 PROPFIND → 207，PUT → 201。
+- **设备 B 的限制（如实）**：这台 Redroid 上**无法再起第二台设备**——
+  本机无 `/dev/kvm`、没装 emulator/system-image（3 核 7GB），Redroid 不允许新建用户
+  （`pm create-user` → "Maximum user limit is reached"）。所以「设备 B」用两种方式验证：
+  1. **Robolectric 双设备端到端测试**（`SyncManagerTest`，6 例）：两套独立 Room 库 / SharedPreferences /
+     加密 base 文件 + 两个真实的 `SyncManager`/`BackupManager`/`PassphraseCrypto` 实例，打到同一个**真实 HTTP**
+     （测试内 `ServerSocket` 最小 WebDAV：GET/PUT + Basic Auth）→ 覆盖 双向同步 / 删除不复活 / 冲突三选一 /
+     保留两份恢复 / 本地覆盖 / 离线补同步 / 未配置。
+  2. **脚本模拟设备 B**（`/opt/data/home/sync_probe.py`，复用同一套 PBKDF2+AES-GCM 格式，直接 PUT 到 wsgidav）：
+     在 Redroid 真机 UI 上产生「远端被另一台改过」的场景（拉取、冲突、并发加主机）。
+- **证书认证实测服务器（真实 OpenSSH）**：本机无 sshd 二进制 → 用 apt 下载解包（非 root）Debian bookworm
+  `openssh-server 9.2p1` 到 `/opt/data/home/aptssh/root9`，用 `LD_LIBRARY_PATH` 指定解包出来的 libwrap 后以当前用户运行：
+  `127.0.0.1:22024`，`AuthorizedKeysFile none` + `TrustedUserCAKeys /tmp/yuy-ca-test/ca.pub`
+  （**只接受 CA 签发的证书，裸公钥/密码全部拒绝**）。
+  CA：`/tmp/yuy-ca-test/ca`，用户密钥 `id_user`，证书 `id_user-cert.pub`（principal=hermes，`ssh-keygen -s ca -I yuy-test -n hermes -V +1d`）。
+  `ssh -i id_user`（带 cert）→ `CERT_OK / hermes`；`ssh -i id_user -o CertificateFile=none` → `Permission denied (publickey)`。
+  Redroid：`adb reverse tcp:22024 tcp:22024`。
+- **注意**：本轮 Redroid 被另一台设备/另一个操作者并发占用（NekoBox、WebView 反复被 `am start` 拉到前台，
+  `uiautomator dump` 多次报 "UiAutomationService already registered"）。所有点击都加了「当前前台是 com.yuy.ssh 才点」的保护，
+  未对其它 App 做任何操作；个别步骤因此重试了几次，截图均为最终状态。
+
+### 18.2 6A 三个遗留
+
+| 项 | 实现 | 实测证据 |
+|---|---|---|
+| 证书真正上送 JSch | `SshAuth.PrivateKey` 新增 `cert`；`JschEngine` 把证书行作为 `addIdentity(name, pem, cert, pass)` 的 pub 参数；`SessionManager` / `ConnectionConfigFactory` 的 CERT 身份解析同时取配对私钥 + 证书行。mwiede/jsch 2.28.9 自带 `OpenSshCertificateAwareIdentityFile` / `OpenSshCertificateParser`（jar 内确认，UserAuthPublicKey 会发送证书 blob），**不需要**换引擎或自写 userauth。 | ① JVM + 真实 OpenSSH：`CertAuthRealSshdTest`（2 例）：带证书 → 连接成功并执行命令输出 `CERT_JSH_OK`/`hermes`；不带证书 → 认证失败（夹具缺省时 `Assume` 跳过）。② **Redroid App 内**：备份导入一个 CERT 身份（`id-cert-real`→证书 `cert-user`→私钥 `cert-key`）+ 主机 `cert-real`（127.0.0.1:22024）→ 主机详情→终端→TOFU 指纹（`SHA256:6myE+…`，与 `ssh-keygen -lf hostkey.pub` 一致）→登录后 `whoami` = `hermes`、`echo cert_in_app_ok` 回显成功。截图 `1.10.0-6b-cert-auth-terminal.png`。 |
+| BiometricPrompt 指纹（私钥导出/密码查看） | 新增 `ui/lock/SensitiveGateDialog.kt`：设备有指纹 → 打开即弹 `BiometricPrompt`（`promptBiometric` 支持自定义标题，失败可切 PIN）；无指纹有 PIN → PIN 输入；都没有 → **直接拒绝**（只给「取消」）。`RevealPasswordDialog` / `ExportPrivateKeyDialog` 都先过这道门；未启用应用锁也不再放行。 | Redroid 无指纹硬件（`pm list features` 无 fingerprint）且未设 PIN：查看密码 → 弹「未设置应用锁 PIN，且此设备未录入指纹，无法验证…」仅「取消」，密码不显示（`1.10.0-6b-password-gate-blocked.png`）；导出私钥同理（`1.10.0-6b-export-key-gate-blocked.png`）。**指纹弹窗本身未在真机验证**（无指纹设备）；PIN 分支代码与旧版一致。 |
+| 密钥公钥二维码导出 | 认证中心→密钥：新增 QR 图标 → `PubkeyQrDialog`（QrCode.bitmap 220dp + 指纹 + 公钥文本 + 复制；仅公钥，不含私钥/口令）。 | Redroid：k-demo → 二维码弹窗正常显示（`1.10.0-6b-pubkey-qr.png`）。 |
+
+### 18.3 6B 同步本体（真机 + 服务器）
+
+实现：`sync/SyncModel.kt`（载荷/规范 JSON/三路合并+墓碑）、`sync/SyncManager.kt`（WebDAV GET/PUT、加密、冲突三选一、
+冲突副本、状态 StateFlow）、`sync/SyncScheduler.kt`（启动 / 改动防抖 4.5s / 联网恢复 / 回前台触发）、
+`BackupManager.applySyncSnapshot`（清空同步范围表 → 全量重建，清孤立密文）、`ui/sync/SyncScreen.kt`、主机页状态条、设置入口。
+
+真机操作流水（Redroid，release 1.10.0，截图在 `docs/screenshots/1.10.0-6b-*`）：
+
+| 步骤 | 结果 | 截图 |
+|---|---|---|
+| 设置→数据→同步（WebDAV）填 URL/用户名/密码/同步密码→保存并同步 | 状态「已同步 · 已上传（首次同步）」；服务器文件 3308 B Base64 密文 | `-settings-sync-row.png`、`-sync-screen.png`、`-sync-uploaded.png` |
+| 服务器文件检查（原始字节） | `grep upgrade-test/demo@127/pw-demo/k-demo/id-demo` 命中 0；`sync_probe.py dump` 用同步密码可解出完整数据（connections 1 / identities 1 / authIdentities 2 / certificates 1 / passwords 1 / knownHosts 1 + settings）；错误口令解不开 | 终端输出（见下） |
+| 主机页 | 顶部状态条「同步 · 已同步 · 19:33」，点状态条直达同步页 | `-hosts-sync-status.png` |
+| 新增主机 sync-a（10.9.9.1）→ 等自动同步（未手动点） | 约 9 秒后状态条变「已同步 · 19:34」；服务器载荷 syncVersion=2 且含 sync-a | `-hosts-autosynced`（未单独留图，见 hosts-pulled） |
+| 脚本模拟设备 B 改 sync-a→10.9.9.2（syncVersion=3）→ 真机点「立即同步」 | 「已拉取远程更新」；主机页显示 root@10.9.9.2:22 | `-hosts-pulled.png`、`-sync-pulled` |
+| **冲突**：关闭自动同步 → 真机把 sync-a 改 10.9.9.3（本地）→ 脚本把 sync-a 改 10.9.9.4（远程 v4）→ 立即同步 | 弹「同步冲突（1 项）· 主机「sync-a」· 两边都修改」，三选一，**两边都没被覆盖**（本地仍 10.9.9.3，服务器仍 10.9.9.4） | `-conflict-dialog.png` |
+| 选「保留两份」 | 「冲突：本地副本已另存（conflict-20261223-193719-local.enc），已采用远程版本」；本机变 10.9.9.4；副本文件在 app 私有目录且为密文（`grep sync-a/10.9.9.3` 命中 0，3680 B）；同步页列出「本地冲突副本（1）… 恢复」 | `-conflict-keep-both.png`、`-conflict-copy-list.png` |
+| 点「恢复」副本 | 确认框→「已恢复本地副本 …（下次同步将上传）」；主机页「同步 · 已同步 · 有改动待上传」、sync-a 回到 10.9.9.3 | `-copy-restored.png` |
+| 点「立即同步」 | 「已上传本地改动」；服务器 syncVersion=5、sync-a=10.9.9.3 | `-sync-uploaded`（同流程） |
+| 删除 sync-a → 立即同步 | 服务器载荷 syncVersion=6，无 sync-a，`tombstones: [{kind: connection, key: sync-a, at: …}]`；主机页共 1 台 | `-hosts-deleted.png`、`-sync-after-delete.png` |
+| 脚本模拟设备 B（已合并过墓碑）新增 sync-b → 真机同步 | 「已拉取远程更新」；主机页 sync-b + upgrade-test，**sync-a 没有被复活**，墓碑仍在 | `-hosts-after-b-add.png` |
+| 断网（停 wsgidav）→ 新增主机 offline-h | 不弹错不打扰；主机页「同步 · 离线 · 待补同步 · 下次联网自动补同步」 | `-hosts-offline.png` |
+| 重启 wsgidav → 切后台再回前台（启动触发） | 自动补同步成功：「已同步 · 19:42」，服务器 syncVersion=8 含 offline-h、墓碑仍在 | `-hosts-offline-recovered.png` |
+
+**删除不被另一台复活（两台设备语义）**：由 `SyncManagerTest.delete_on_one_device_is_not_resurrected_by_the_other` 验证——
+A/B 同步 h1+h2 → A 删 h1 上传（载荷含墓碑）→ B 同步后 h1 也被删 → B 加 h3 上传 → A 同步仍无 h1。
+另有 `stale_device_with_other_edit_does_not_resurrect_deleted_host`（B 离线改了别的主机，A 删了 h1 → 合并后 h1 仍删、B 的改动保留、无冲突）。
+
+**端到端加密**：`PassphraseCrypto`（PBKDF2-HMAC-SHA256 120k + AES-256-GCM）沿用备份格式；同步载荷 =
+`SyncPayload`（data + tombstones + syncVersion + deviceId + updatedAt）。本机 base 快照与冲突副本也都用同步密码加密存文件（私有目录）。
+
+**同步内容**：`BackupData` 全部字段——主机（含分组/标签/收藏/跳板/代理/身份绑定）、身份、密钥（私钥+口令）、证书、
+密码条目、片段、已知主机、代理、端口转发、设置（主题/终端配色/字号/键盘/玻璃等 12 项；字段级三路合并，两边改同一字段以本地为准，不弹冲突）。
+
+### 18.4 单测与发版前置
+
+- 单测 **204 / 0 failed**（上一轮 184；新增 18 `sync.*`：SyncMergeTest 12 + SyncManagerTest 6；新增 2 `CertAuthRealSshdTest`）。
+- 发版前置（§15）：5 个 release APK（arm64-v8a / armeabi-v7a / x86 / x86_64 / universal）
+  `apksigner verify --verbose --print-certs` 全部 `Verifies`，V2 证书 SHA-256 = `DC:F5:3B:0B:1F:56:31:4F:8C:5E:14:DC:94:A4:3D:34:C4:C0:6F:8A:8E:7D:A1:79:D0:0B:E6:5C:34:61:33:69`。
+- 覆盖安装：Redroid 上 1.9.1（code 39）→ `adb install -r app-x86_64-release.apk`（1.10.0 / code 40）成功，原有主机与认证中心数据保留。

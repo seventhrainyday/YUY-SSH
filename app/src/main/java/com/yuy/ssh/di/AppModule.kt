@@ -50,6 +50,14 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideSyncStorage(@ApplicationContext context: Context): com.yuy.ssh.sync.SyncStorage =
+        com.yuy.ssh.sync.SyncStorage(
+            prefs = context.getSharedPreferences("yuy_sync", Context.MODE_PRIVATE),
+            baseFile = java.io.File(context.filesDir, "sync-base.enc"),
+        )
+
+    @Provides
+    @Singleton
     fun provideCipher(): Cipher = KeystoreCipher()
 
     @Provides

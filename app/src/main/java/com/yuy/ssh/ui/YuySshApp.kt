@@ -154,6 +154,7 @@ fun YuySshApp() {
                     onOpenSftp = { id -> navController.navigate("sftp?connectionId=$id") },
                     onOpenForwards = { id -> navController.navigate("forwards?connectionId=$id") },
                     onOpenDetail = { id -> navController.navigate("host?id=$id") },
+                    onOpenSync = { navController.navigate("sync") },
                 )
             }
             composable(
@@ -216,7 +217,13 @@ fun YuySshApp() {
                 )
             }
             composable(Dest.Settings.route) {
-                SettingsScreen(onOpenAppearance = { navController.navigate("appearance") })
+                SettingsScreen(
+                    onOpenAppearance = { navController.navigate("appearance") },
+                    onOpenSync = { navController.navigate("sync") },
+                )
+            }
+            composable("sync") {
+                com.yuy.ssh.ui.sync.SyncScreen(onBack = { navController.popBackStack() })
             }
             composable("snippets") {
                 SnippetsScreen(onBack = { navController.popBackStack() })

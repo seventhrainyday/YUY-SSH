@@ -46,7 +46,11 @@ class SettingsViewModel @Inject constructor(
     private val snippetRepository: SnippetRepository,
     private val portForwardRepository: PortForwardRepository,
     @ApplicationContext private val context: Context,
+    syncManager: com.yuy.ssh.sync.SyncManager,
 ) : ViewModel() {
+
+    /** 6B：同步状态（设置 → 数据 → 同步 行显示）。 */
+    val syncStatus: StateFlow<com.yuy.ssh.sync.SyncStatus> = syncManager.status
 
     // ---- appearance / terminal prefs ----
     val themeMode = appSettings.themeMode

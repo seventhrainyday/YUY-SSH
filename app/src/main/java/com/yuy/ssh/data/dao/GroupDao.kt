@@ -17,4 +17,7 @@ interface GroupDao {
 
     @Query("SELECT * FROM groups WHERE name = :name LIMIT 1")
     suspend fun findByName(name: String): GroupEntity?
+
+    @Query("DELETE FROM groups")
+    suspend fun clearAll()
 }

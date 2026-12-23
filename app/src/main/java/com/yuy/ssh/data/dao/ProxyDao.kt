@@ -24,4 +24,7 @@ interface ProxyDao {
 
     @Delete
     suspend fun delete(proxy: ProxyEntity)
+
+    @Query("DELETE FROM proxies")
+    suspend fun clearAll()
 }

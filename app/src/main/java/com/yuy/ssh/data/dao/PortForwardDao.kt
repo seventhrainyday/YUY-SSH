@@ -30,4 +30,7 @@ interface PortForwardDao {
 
     @Delete
     suspend fun delete(forward: PortForwardEntity)
+
+    @Query("DELETE FROM port_forwards")
+    suspend fun clearAll()
 }

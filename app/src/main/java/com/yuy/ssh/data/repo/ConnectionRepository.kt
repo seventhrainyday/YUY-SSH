@@ -172,6 +172,14 @@ class ConnectionRepository @Inject constructor(
         connectionDao.deleteById(id)
     }
 
+    /** 6B 同步：清空同步范围表（配合全量替换导入）。connections 删除会级联清理标签/跳板关联/端口转发。 */
+    suspend fun clearSyncTables() {
+        connectionDao.clearAll()
+        groupDao.clearAll()
+        tagDao.clearAll()
+        proxyDao.clearAll()
+    }
+
     suspend fun addProxy(proxy: ProxyEntity): Long = proxyDao.insert(proxy)
     suspend fun getProxy(id: Long): ProxyEntity? = proxyDao.getById(id)
 }

@@ -26,4 +26,7 @@ interface IdentityDao {
 
     @Query("DELETE FROM identities WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM identities")
+    suspend fun clearAll()
 }

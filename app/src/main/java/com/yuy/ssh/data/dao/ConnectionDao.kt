@@ -36,6 +36,10 @@ interface ConnectionDao {
     @Query("DELETE FROM connections WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** 6B 同步：清空（配合全量替换导入）。 */
+    @Query("DELETE FROM connections")
+    suspend fun clearAll()
+
     @Query("UPDATE connections SET isFavorite = :fav, updatedAt = :now WHERE id = :id")
     suspend fun setFavorite(id: Long, fav: Boolean, now: Long)
 

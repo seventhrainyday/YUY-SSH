@@ -23,4 +23,7 @@ interface KnownHostDao {
 
     @Query("DELETE FROM known_hosts WHERE host = :host AND port = :port AND keyType = :keyType")
     suspend fun delete(host: String, port: Int, keyType: String)
+
+    @Query("DELETE FROM known_hosts")
+    suspend fun clearAll()
 }

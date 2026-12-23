@@ -20,4 +20,7 @@ interface TagDao {
 
     @Query("SELECT * FROM tags WHERE name IN (:names)")
     suspend fun findByNames(names: List<String>): List<TagEntity>
+
+    @Query("DELETE FROM tags")
+    suspend fun clearAll()
 }

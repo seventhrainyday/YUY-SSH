@@ -117,12 +117,14 @@ fun ConnectionsScreen(
     onOpenForwards: (Long) -> Unit = {},
     onOpenDetail: (Long) -> Unit = {},
     onPaletteAction: (String) -> Unit = {},
+    onOpenSync: () -> Unit = {},
     viewModel: ConnectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val snippets by viewModel.snippets.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     LaunchedEffect(state.connections) {
         val top = state.connections
             .sortedByDescending { it.connection.lastUsedAt ?: 0L }
@@ -168,7 +170,7 @@ fun ConnectionsScreen(
     if (wide) {
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f)) {
-                HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction, snippets = snippets)
+                HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction, snippets = snippets, syncStatus = syncStatus, onSyncClick = onOpenSync)
             }
             Box(modifier = Modifier.weight(1f)) {
                 val cw = state.connections.firstOrNull { it.connection.id == detailId }
@@ -193,7 +195,7 @@ fun ConnectionsScreen(
             }
         }
     } else {
-        HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction, snippets = snippets)
+        HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction, snippets = snippets, syncStatus = syncStatus, onSyncClick = onOpenSync)
     }
 
     pendingDelete?.let { cw ->
@@ -265,6 +267,8 @@ fun HostsContent(
     actions: HostsActions = HostsActions(),
     onPaletteAction: (String) -> Unit = {},
     snippets: List<com.yuy.ssh.data.entity.SnippetEntity> = emptyList(),
+    syncStatus: com.yuy.ssh.sync.SyncStatus? = null,
+    onSyncClick: (() -> Unit)? = null,
 ) {
     val now = remember { System.currentTimeMillis() }
     val rows = remember(state.connections, state.groups, state.collapsedGroups) { buildRows(state) }
@@ -285,6 +289,36 @@ fun HostsContent(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            // 6B：同步状态条（配置了同步或存在冲突/离线待补同步时显示；点一下进同步页）
+            if (syncStatus != null && (syncStatus.configured || syncStatus.state == com.yuy.ssh.sync.SyncState.CONFLICT ||
+                    syncStatus.state == com.yuy.ssh.sync.SyncState.OFFLINE)) {
+                val stColor = when (syncStatus.state) {
+                    com.yuy.ssh.sync.SyncState.CONFLICT, com.yuy.ssh.sync.SyncState.ERROR -> MaterialTheme.colorScheme.error
+                    com.yuy.ssh.sync.SyncState.OFFLINE -> MaterialTheme.colorScheme.tertiary
+                    com.yuy.ssh.sync.SyncState.OK -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable(enabled = onSyncClick != null) { onSyncClick?.invoke() }
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "同步 · " + com.yuy.ssh.ui.sync.syncStateText(syncStatus) +
+                            if (syncStatus.state == com.yuy.ssh.sync.SyncState.OK && syncStatus.lastSyncAt > 0)
+                                " · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(syncStatus.lastSyncAt))
+                            else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = stColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (syncStatus.state == com.yuy.ssh.sync.SyncState.OFFLINE && syncStatus.pending) {
+                        Text("下次联网自动补同步", style = MaterialTheme.typography.labelSmall, color = stColor)
+                    }
+                }
             }
 
             OutlinedTextField(

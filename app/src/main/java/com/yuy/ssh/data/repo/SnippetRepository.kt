@@ -19,4 +19,7 @@ class SnippetRepository @Inject constructor(
         }
 
     suspend fun delete(snippet: SnippetEntity) = dao.delete(snippet)
+
+    /** 6B 同步：清空（配合全量替换导入）。 */
+    suspend fun clearAll() = dao.clearAll()
 }

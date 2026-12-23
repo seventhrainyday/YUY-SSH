@@ -33,6 +33,18 @@ interface AuthDao {
     @Query("DELETE FROM auth_identities WHERE id = :id")
     suspend fun deleteIdentity(id: Long)
 
+    @Query("SELECT * FROM password_entries ORDER BY name ASC")
+    suspend fun getPasswords(): List<PasswordEntryEntity>
+
+    @Query("DELETE FROM auth_identities")
+    suspend fun clearIdentities()
+
+    @Query("DELETE FROM certificates")
+    suspend fun clearCertificates()
+
+    @Query("DELETE FROM password_entries")
+    suspend fun clearPasswords()
+
     @Query("SELECT COUNT(*) FROM connections WHERE authIdentityId = :id")
     suspend fun hostsUsingCount(id: Long): Int
 
