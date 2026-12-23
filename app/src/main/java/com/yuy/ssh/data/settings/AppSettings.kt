@@ -122,6 +122,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putBoolean(K_OSC52, v).apply()
     }
 
+    // ---- 5D: mouse mode (touch -> SGR mouse events for tmux/vim) ----
+    private val _mouseMode = MutableStateFlow(prefs.getBoolean(K_MOUSE_MODE, false))
+    val mouseMode: StateFlow<Boolean> = _mouseMode.asStateFlow()
+    fun setMouseMode(v: Boolean) {
+        _mouseMode.value = v
+        prefs.edit().putBoolean(K_MOUSE_MODE, v).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -288,5 +296,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_BOLD_BRIGHT = "terminal_bold_bright"
         const val K_TERM_LETTER_SP = "terminal_letter_spacing"
         const val K_OSC52 = "osc52_enabled"
+        const val K_MOUSE_MODE = "terminal_mouse_mode"
     }
 }

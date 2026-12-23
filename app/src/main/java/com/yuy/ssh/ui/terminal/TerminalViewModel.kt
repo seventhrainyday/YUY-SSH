@@ -74,6 +74,16 @@ class TerminalViewModel @Inject constructor(
     fun toggleAlt(id: String) = sessions.toggleAlt(id)
     fun sendSpecial(id: String, sequence: String) = sessions.sendSpecial(id, sequence)
 
+    val mouseMode = appSettings.mouseMode
+    fun toggleMouseMode() = appSettings.setMouseMode(!appSettings.mouseMode.value)
+
+    /** 5D: SGR mouse press+release at 1-based cell coordinates. */
+    fun sendMouseClick(id: String, col: Int, row: Int, button: Int = 0) {
+        val c = col.coerceAtLeast(1); val r = row.coerceAtLeast(1)
+        sessions.sendSpecial(id, "\u001b[<${button};${c};${r}M")
+        sessions.sendSpecial(id, "\u001b[<${button};${c};${r}m")
+    }
+
     fun reconnectNow(id: String) = sessions.reconnectNow(id)
 
     /** Open another independent session for the same host as the active tab. */

@@ -1,5 +1,7 @@
 package com.yuy.ssh.ui.terminal
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.Slider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
@@ -106,6 +108,7 @@ fun TerminalScreen(
     val lineHeight by viewModel.terminalLineHeight.collectAsStateWithLifecycle()
     val boldBright by viewModel.terminalBoldBright.collectAsStateWithLifecycle()
     val letterSpacing by viewModel.terminalLetterSpacing.collectAsStateWithLifecycle()
+    val mouseMode by viewModel.mouseMode.collectAsStateWithLifecycle()
     var showLetterSpacing by remember { mutableStateOf(false) }
     val bgOpaque by viewModel.terminalBgOpaque.collectAsStateWithLifecycle()
     val bgAlpha by viewModel.terminalBgAlpha.collectAsStateWithLifecycle()
@@ -210,6 +213,10 @@ fun TerminalScreen(
                         DropdownMenuItem(
                             text = { Text("粗体亮色：" + if (boldBright) "开" else "关") },
                             onClick = { showMenu = false; viewModel.toggleBoldBright() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("鼠标模式：" + if (mouseMode) "开（触摸=点击）" else "关（选字/滚动）") },
+                            onClick = { showMenu = false; viewModel.toggleMouseMode() },
                         )
                         DropdownMenuItem(
                             text = { Text("终端背景不透明：" + if (bgOpaque) "开" else "关") },
@@ -319,13 +326,15 @@ fun TerminalScreen(
             )
         }
         val emulator = activeId?.let { viewModel.emulatorFor(it) }
+        val activeUi = sessions.firstOrNull { it.id == activeId }
         if (emulator != null) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             Terminal(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
                 lineHeightScale = lineHeight,
                 letterSpacingEm = letterSpacing,
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.fillMaxSize()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .then(
                         if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
@@ -344,6 +353,22 @@ fun TerminalScreen(
                 onSearchBridgeAvailable = { searchBridge = it },
                 onComposeControllerAvailable = { composeController = it },
             )
+            val mouseId = activeId
+            if (mouseMode && mouseId != null) {
+                Box(
+                    Modifier.matchParentSize().pointerInput(mouseId, emulator) {
+                        detectTapGestures { off ->
+                            val dim = emulator.dimensions
+                            val cols = dim.columns.coerceAtLeast(1)
+                            val rows = dim.rows.coerceAtLeast(1)
+                            val c = (off.x / size.width * cols).toInt() + 1
+                            val r = (off.y / size.height * rows).toInt() + 1
+                            viewModel.sendMouseClick(mouseId, c, r)
+                        }
+                    }
+                )
+            }
+            }
             LaunchedEffect(terminalThemeId) {
                 // apply the full scheme (ANSI + default fg/bg) to EVERY live session
                 viewModel.applyTerminalTheme(terminalThemeId)
