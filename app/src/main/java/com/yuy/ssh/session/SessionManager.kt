@@ -80,6 +80,7 @@ class SessionManager @Inject constructor(
         val id: String,
         val connectionId: Long,
         val emulator: TerminalEmulator,
+    @Volatile var logBuffer: StringBuilder? = null,
         val seq: Int = 1,
     ) {
         @Volatile var title: String = ""
@@ -280,6 +281,38 @@ class SessionManager @Inject constructor(
         applySchemeToAll(com.yuy.ssh.ui.theme.TerminalThemes.byId(appSettings.terminalThemeId.value))
     }
 
+    /** 5D: start recording plain-text output for a session (default off, per session). */
+    fun startLogging(id: String): Boolean {
+        val s = synchronized(lock) { live[id] } ?: return false
+        s.logBuffer = StringBuilder().also { it.append("# YUY-SSH session log\n") }
+        _recording.value = _recording.value + id
+        return true
+    }
+
+    fun isLogging(id: String): Boolean = synchronized(lock) { live[id]?.logBuffer != null }
+
+    /** Stops recording and returns the captured plain text (ANSI stripped). */
+    fun stopLogging(id: String): String? {
+        val s = synchronized(lock) { live[id] } ?: return null
+        val text = s.logBuffer?.let { buf -> synchronized(buf) { buf.toString() } }
+        s.logBuffer = null
+        _recording.value = _recording.value - id
+        return text
+    }
+
+    private val _recording = MutableStateFlow<Set<String>>(emptySet())
+    val recording: StateFlow<Set<String>> = _recording.asStateFlow()
+
+    /** Removes CSI / OSC / 2-char ESC sequences from terminal output. */
+    private fun stripAnsi(raw: String): String {
+        var t = raw.replace(Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]"), "")
+        t = t.replace(Regex("\u001B\\][^\u0007\u001B]*(\u0007|\u001B\\\\)"), "")
+        t = t.replace(Regex("\u001B[@-Z\\\\^_`a-z{|}~]"), "")
+        t = t.replace("\r\n", "\n").replace("\r", "\n")
+        t = t.replace(Regex("\u0008+"), "")
+        return t
+    }
+
     /** 5D OSC 52: writes remote-provided text into the system clipboard. */
     private fun writeClipboard(text: String) {
         runCatching {
@@ -392,7 +425,10 @@ class SessionManager @Inject constructor(
                     engine.open(
                         config = config,
                         verifier = hostKeyVerifier,
-                        onOutput = { data -> session.emulator.writeInput(data) },
+                        onOutput = { data ->
+                            session.emulator.writeInput(data)
+                            session.logBuffer?.let { buf -> synchronized(buf) { buf.append(stripAnsi(String(data, Charsets.UTF_8))) } }
+                        },
                         onDisconnected = { _ -> signal.complete(Unit) },
                     )
                 }

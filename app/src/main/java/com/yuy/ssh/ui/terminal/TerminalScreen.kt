@@ -1,5 +1,7 @@
 package com.yuy.ssh.ui.terminal
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.Slider
@@ -109,6 +111,14 @@ fun TerminalScreen(
     val boldBright by viewModel.terminalBoldBright.collectAsStateWithLifecycle()
     val letterSpacing by viewModel.terminalLetterSpacing.collectAsStateWithLifecycle()
     val mouseMode by viewModel.mouseMode.collectAsStateWithLifecycle()
+    val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val logCtx = LocalContext.current
+    var pendingLog by remember { mutableStateOf("") }
+    val exportLog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) runCatching {
+            logCtx.contentResolver.openOutputStream(uri)?.use { it.write(pendingLog.toByteArray()) }
+        }
+    }
     var showLetterSpacing by remember { mutableStateOf(false) }
     val bgOpaque by viewModel.terminalBgOpaque.collectAsStateWithLifecycle()
     val bgAlpha by viewModel.terminalBgAlpha.collectAsStateWithLifecycle()
@@ -182,11 +192,20 @@ fun TerminalScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = statusLabel(active?.status),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = statusColor(active?.status),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = statusLabel(active?.status),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor(active?.status),
+                        )
+                        if (activeId != null && activeId!! in recording) {
+                            Text(
+                                "  ● 录制中",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
@@ -217,6 +236,21 @@ fun TerminalScreen(
                         DropdownMenuItem(
                             text = { Text("鼠标模式：" + if (mouseMode) "开（触摸=点击）" else "关（选字/滚动）") },
                             onClick = { showMenu = false; viewModel.toggleMouseMode() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (activeId != null && activeId!! in recording) "停止录制并导出…" else "开始录制会话日志") },
+                            onClick = {
+                                showMenu = false
+                                val id0 = activeId
+                                if (id0 != null) {
+                                    if (id0 in recording) {
+                                        pendingLog = viewModel.stopLogging(id0) ?: ""
+                                        exportLog.launch("yuy-session-" + System.currentTimeMillis() / 1000 + ".log")
+                                    } else {
+                                        viewModel.startLogging(id0)
+                                    }
+                                }
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text("终端背景不透明：" + if (bgOpaque) "开" else "关") },

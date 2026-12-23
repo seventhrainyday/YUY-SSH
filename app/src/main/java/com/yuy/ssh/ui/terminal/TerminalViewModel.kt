@@ -74,6 +74,11 @@ class TerminalViewModel @Inject constructor(
     fun toggleAlt(id: String) = sessions.toggleAlt(id)
     fun sendSpecial(id: String, sequence: String) = sessions.sendSpecial(id, sequence)
 
+    val recording = sessions.recording
+    fun isLogging(id: String) = sessions.isLogging(id)
+    fun startLogging(id: String) = sessions.startLogging(id)
+    fun stopLogging(id: String): String? = sessions.stopLogging(id)
+
     val mouseMode = appSettings.mouseMode
     fun toggleMouseMode() = appSettings.setMouseMode(!appSettings.mouseMode.value)
 
