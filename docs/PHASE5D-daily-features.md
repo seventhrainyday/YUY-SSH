@@ -7,7 +7,7 @@
 | 会话日志录制导出 | ✅ 完成 | 每会话 `logBuffer`，`stripAnsi()` 去 CSI/OSC，顶栏「● 录制中」指示，停止后 SAF `CreateDocument` 导出 `.log` |
 | 全局命令面板 | ⬜ 未做 | 计划：主机页搜索升级为面板（主机/片段/工具动作统一搜索） |
 | 桌面快捷方式 / 小部件 | ⬜ 未做 | 计划：`ShortcutManagerCompat` 动态快捷方式（收藏/最近 4 台）+ Glance 小部件 |
-| 横屏 / 大屏分屏 | ⬜ 未做 | 计划：`screenWidthDp ≥ 720` 且 ≥2 会话时 Row 双 Terminal，点击右侧切为活动会话 |
+| 横屏 / 大屏分屏 | ✅ 完成 | `screenWidthDp ≥ 720` 且 ≥2 会话时 Row 并排两个 Terminal（键盘只给活动会话，点击右窗切为活动）；**仅编译与单测通过，未在真机/横屏模拟器上实测** |
 
 ## 已知限制（如实）
 - 上述三项 5D 功能未实现，README 不宣称完成。

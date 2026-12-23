@@ -1,5 +1,7 @@
 package com.yuy.ssh.ui.terminal
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.input.pointer.pointerInput
@@ -361,8 +363,11 @@ fun TerminalScreen(
         }
         val emulator = activeId?.let { viewModel.emulatorFor(it) }
         val activeUi = sessions.firstOrNull { it.id == activeId }
+        val secondSession = sessions.firstOrNull { it.id != activeId }
+        val wideSplit = LocalConfiguration.current.screenWidthDp >= 720 && secondSession != null
         if (emulator != null) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
             Terminal(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
@@ -401,6 +406,38 @@ fun TerminalScreen(
                         }
                     }
                 )
+            }
+            }
+            if (wideSplit && secondSession != null) {
+                val em2 = viewModel.emulatorFor(secondSession.id)
+                if (em2 != null) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Terminal(
+                            terminalEmulator = em2,
+                            typeface = termTypeface,
+                            lineHeightScale = lineHeight,
+                            letterSpacingEm = letterSpacing,
+                            modifier = Modifier.fillMaxSize()
+                                .padding(horizontal = 6.dp, vertical = 8.dp)
+                                .then(
+                                    if (glassOnTerm) Modifier.clip(RoundedCornerShape(20.dp))
+                                        .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), RoundedCornerShape(20.dp))
+                                    else Modifier
+                                ),
+                            backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
+                            foregroundColor = termTheme.foreground,
+                            initialFontSize = terminalFontSp.sp,
+                            minFontSize = (terminalFontSp - 4f).coerceAtLeast(6f).sp,
+                            maxFontSize = (terminalFontSp + 18f).sp,
+                            selectionBackgroundColor = termTheme.selection,
+                            selectionForegroundColor = termTheme.foreground,
+                            cursorColor = termTheme.cursor,
+                            keyboardEnabled = false,
+                            showSoftKeyboard = false,
+                        )
+                        Box(Modifier.matchParentSize().clickable { viewModel.setActive(secondSession.id) })
+                    }
+                }
             }
             }
             LaunchedEffect(terminalThemeId) {
