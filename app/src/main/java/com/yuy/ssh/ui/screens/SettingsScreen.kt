@@ -58,6 +58,9 @@ fun SettingsScreen(
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
     val osc52 by viewModel.osc52Enabled.collectAsStateWithLifecycle()
+    val copySmartJoin by viewModel.copySmartJoin.collectAsStateWithLifecycle()
+    val linkDetectionEnabled by viewModel.linkDetectionEnabled.collectAsStateWithLifecycle()
+    val clipboardHistoryEnabled by viewModel.clipboardHistoryEnabled.collectAsStateWithLifecycle()
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
@@ -188,6 +191,24 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
             )
+            SettingsSwitch("复制时智能拼接（折行拼回一行）", copySmartJoin) { viewModel.setCopySmartJoin(it) }
+            Text(
+                "复制时自动去掉行尾空白、剥离 ANSI 转义，并把被终端宽度折断的行按列宽拼回一行。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+            SettingsSwitch("识别可点元素（URL / IP / 路径 / 提交哈希）", linkDetectionEnabled) { viewModel.setLinkDetectionEnabled(it) }
+            Text(
+                "终端输出里的链接、IPv4/IPv6、文件路径、git commit hash 自动加下划线，点按弹出「打开链接 / 复制 / 分享」。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+            SettingsSwitch("剪贴板历史（仅本地，最近 20 条）", clipboardHistoryEnabled) { viewModel.setClipboardHistoryEnabled(it) }
+            if (clipboardHistoryEnabled) {
+                SettingsRow("清空剪贴板历史", "") { viewModel.clearClipboardHistory() }
+            }
             SettingsSwitch("到期提醒（提前 7 天）", expiryReminderEnabled) { want ->
                 if (want && android.os.Build.VERSION.SDK_INT >= 33 &&
                     androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED

@@ -12,6 +12,9 @@ interface TerminalSearchBridge {
     /** Number of scrollback (history) lines above the visible screen. */
     val scrollbackSize: Int
 
+    /** Visible screen width in columns. */
+    val cols: Int
+
     /** Visible screen height in rows. */
     val rows: Int
 

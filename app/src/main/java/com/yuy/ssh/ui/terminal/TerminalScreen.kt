@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.Slider
@@ -86,6 +87,11 @@ import com.yuy.ssh.ui.theme.TerminalFonts
 import kotlinx.coroutines.delay
 import org.connectbot.terminal.TerminalSearchBridge
 import org.connectbot.terminal.Terminal
+import org.connectbot.terminal.SelectionController
+import org.connectbot.terminal.TerminalCopyTools
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import android.widget.Toast
 
 @Composable
 fun TerminalScreen(
@@ -151,6 +157,52 @@ fun TerminalScreen(
     var searchBridge by remember { mutableStateOf<TerminalSearchBridge?>(null) }
     var composeController by remember { mutableStateOf<ComposeController?>(null) }
     var composeOn by remember { mutableStateOf(false) }
+
+    // 1.7.3: copy enhancements state
+    var selectionActive by remember { mutableStateOf(false) }
+    var selectionController by remember { mutableStateOf<SelectionController?>(null) }
+    var clipboardHistoryOpen by remember { mutableStateOf(false) }
+    var pendingPasteConfirm by remember { mutableStateOf<String?>(null) }
+    var searchInitialQuery by remember { mutableStateOf<String?>(null) }
+    val smartJoin by viewModel.copySmartJoin.collectAsStateWithLifecycle()
+    val linkDetection by viewModel.linkDetectionEnabled.collectAsStateWithLifecycle()
+    val clipHistoryEnabled by viewModel.clipboardHistoryEnabled.collectAsStateWithLifecycle()
+    val clipboardHistory by viewModel.clipboardHistory.collectAsStateWithLifecycle()
+    val clipboardMgr = LocalClipboardManager.current
+    val toastCtx = LocalContext.current
+
+    fun doCopyText(text: String, msg: String) {
+        clipboardMgr.setText(AnnotatedString(text))
+        viewModel.recordClipboard(text)
+        Toast.makeText(toastCtx, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    fun copyScreenText() {
+        val b = searchBridge ?: return
+        val text = TerminalCopyTools.smartJoin(b.lineTexts().takeLast(b.rows), b.cols, smartJoin)
+        if (text.isNotBlank()) doCopyText(text, "已复制当前屏")
+    }
+
+    fun copyAllText() {
+        val b = searchBridge ?: return
+        val text = TerminalCopyTools.smartJoin(b.lineTexts(), b.cols, smartJoin)
+        if (text.isNotBlank()) doCopyText(text, "已复制全部 scrollback")
+    }
+
+    fun copyLastOutputText() {
+        val b = searchBridge ?: return
+        val all = b.lineTexts()
+        val out = TerminalCopyTools.extractLastCommandOutput(all)
+        if (out != null) {
+            doCopyText(TerminalCopyTools.smartJoin(out.split("\n"), b.cols, smartJoin), "已复制上一条命令输出")
+        } else {
+            doCopyText(TerminalCopyTools.smartJoin(all.takeLast(b.rows), b.cols, smartJoin), "未识别到提示符，已复制当前屏")
+        }
+    }
+
+    fun pasteIntoTeminal(text: String) {
+        if (text.contains('\n')) pendingPasteConfirm = text else viewModel.sendText(text)
+    }
 
     val orderedKeys = remember(keyboardKeyOrder) {
         val labels = TerminalKeyOrder.reorder(SPECIAL_KEYS.map { it.first }, keyboardKeyOrder)
@@ -232,6 +284,10 @@ fun TerminalScreen(
                         })
                         DropdownMenuItem(text = { Text("命令片段") }, onClick = { showMenu = false; showSnippets = true })
                         DropdownMenuItem(text = { Text("搜索") }, onClick = { showMenu = false; showSearch = true })
+                        DropdownMenuItem(text = { Text("复制当前屏") }, onClick = { showMenu = false; copyScreenText() })
+                        DropdownMenuItem(text = { Text("复制全部 scrollback") }, onClick = { showMenu = false; copyAllText() })
+                        DropdownMenuItem(text = { Text("复制上一条命令输出") }, onClick = { showMenu = false; copyLastOutputText() })
+                        DropdownMenuItem(text = { Text("剪贴板历史…") }, onClick = { showMenu = false; clipboardHistoryOpen = true })
                         DropdownMenuItem(text = { Text("字号 +") }, onClick = { showMenu = false; viewModel.nudgeFont(1f) })
                         DropdownMenuItem(text = { Text("字号 −") }, onClick = { showMenu = false; viewModel.nudgeFont(-1f) })
                         DropdownMenuItem(text = { Text("终端主题…") }, onClick = { showMenu = false; showThemeDialog = true })
@@ -340,6 +396,25 @@ fun TerminalScreen(
             }
         }
 
+        // ---- 1.7.3: selection mode banner ----
+        if (selectionActive) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "选区模式：终端已暂停自动滚动",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { selectionController?.clearSelection() }) { Text("关闭") }
+            }
+            BackHandler(enabled = selectionActive) { selectionController?.clearSelection() }
+        }
+
         // ---- connection status banner ----
         val bannerVisible = active?.status == ConnStatus.Connecting ||
             active?.status == ConnStatus.Reconnecting ||
@@ -404,6 +479,12 @@ fun TerminalScreen(
                 keyboardEnabled = true,
                 onSearchBridgeAvailable = { searchBridge = it },
                 onComposeControllerAvailable = { composeController = it },
+                onSelectionControllerAvailable = { selectionController = it },
+                onSelectionActiveChanged = { selectionActive = it },
+                onSearchSelection = { q -> searchInitialQuery = q; showSearch = true },
+                linkDetectionEnabled = linkDetection,
+                smartJoinEnabled = smartJoin,
+                onTextCopied = { viewModel.recordClipboard(it) },
             )
             val mouseId = activeId
             if (mouseMode && mouseId != null) {
@@ -529,7 +610,67 @@ fun TerminalScreen(
     }
 
     if (showSearch) {
-        TerminalSearchDialog(bridge = searchBridge, onDismiss = { showSearch = false })
+        TerminalSearchDialog(
+            bridge = searchBridge,
+            onDismiss = { showSearch = false; searchInitialQuery = null },
+            initialQuery = searchInitialQuery ?: "",
+        )
+    }
+
+    // 1.7.3: local clipboard history (last 20 copies) — tap to re-copy or paste into the terminal.
+    if (clipboardHistoryOpen) {
+        AlertDialog(
+            onDismissRequest = { clipboardHistoryOpen = false },
+            title = { Text("剪贴板历史（${clipboardHistory.size}/20）") },
+            text = {
+                if (clipboardHistory.isEmpty()) {
+                    Text("暂无记录")
+                } else {
+                    Column(Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+                        clipboardHistory.forEach { entry ->
+                            Column(Modifier.padding(vertical = 2.dp)) {
+                                Text(
+                                    entry.take(200).replace("\n", " ⏎ "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row {
+                                    TextButton(onClick = {
+                                        clipboardMgr.setText(AnnotatedString(entry))
+                                        Toast.makeText(toastCtx, "已复制", Toast.LENGTH_SHORT).show()
+                                    }) { Text("复制") }
+                                    TextButton(onClick = {
+                                        clipboardHistoryOpen = false
+                                        pasteIntoTeminal(entry)
+                                    }) { Text("粘贴到终端") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { clipboardHistoryOpen = false }) { Text("关闭") } },
+            dismissButton = { TextButton(onClick = { viewModel.clearClipboardHistory() }) { Text("清空") } },
+        )
+    }
+
+    // 1.7.3: multi-line paste confirmation (single-line pastes go straight through)
+    pendingPasteConfirm?.let { txt ->
+        AlertDialog(
+            onDismissRequest = { pendingPasteConfirm = null },
+            title = { Text("粘贴多行文本？") },
+            text = {
+                Text(
+                    "即将向终端粘贴 ${txt.count { it == '\n' } + 1} 行文本：\n\n" +
+                        txt.take(300) + if (txt.length > 300) "…" else "",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.sendText(txt); pendingPasteConfirm = null }) { Text("粘贴") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPasteConfirm = null }) { Text("取消") } },
+        )
     }
 
     if (showLetterSpacing) {

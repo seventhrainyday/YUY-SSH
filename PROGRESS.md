@@ -2,10 +2,10 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.7.2 / versionCode 31**（1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.1、1.7.2 **均未打 GitHub release**（等真机复验后打）。
+- 版本：**1.7.3 / versionCode 32**（1.7.3：终端复制增强 —— 长按选区/双击选词/三击整行、选区工具栏+搜索选中、选区暂停自动滚动+选区模式条、一键复制当前屏/全部 scrollback/上一条命令输出、复制清理（行尾空白/折行拼接/ANSI 剥离，智能拼接可关）、可点元素识别（URL/IPv4/IPv6/路径/git hash）+点按菜单、本地剪贴板历史 20 条+多行粘贴确认；1.7.2：Trime 空白修复——忽略超过窗口 80% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.1、1.7.2 **均未打 GitHub release**（等真机复验后打）。
 - 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
 - GitHub release：`v1.7.0` 已发布（Latest），5 个 ABI APK + notes（`/opt/data/workspace/release_notes_v1.7.0.md`）。
-- 测试基线：**156 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
+- 测试基线：**181 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
 - 阶段：5A、5B、5C 完成；5D 完成 6 项（OSC52、鼠标模式、会话日志、大屏分屏、动态快捷方式、命令面板），**只差桌面小部件（Glance）**。
 
 ## 构建/测试环境

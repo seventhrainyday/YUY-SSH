@@ -268,7 +268,70 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         if (_terminalThemeId.value != paired) setTerminalThemeId(paired)
     }
 
+    // ---- 1.7.3: terminal copy enhancements ----
+    private val _copySmartJoin = MutableStateFlow(prefs.getBoolean(K_COPY_JOIN, true))
+    val copySmartJoin: StateFlow<Boolean> = _copySmartJoin.asStateFlow()
+    fun setCopySmartJoin(v: Boolean) {
+        _copySmartJoin.value = v
+        prefs.edit().putBoolean(K_COPY_JOIN, v).apply()
+    }
+
+    private val _linkDetectionEnabled = MutableStateFlow(prefs.getBoolean(K_LINK_DETECT, true))
+    val linkDetectionEnabled: StateFlow<Boolean> = _linkDetectionEnabled.asStateFlow()
+    fun setLinkDetectionEnabled(v: Boolean) {
+        _linkDetectionEnabled.value = v
+        prefs.edit().putBoolean(K_LINK_DETECT, v).apply()
+    }
+
+    private val _clipboardHistoryEnabled = MutableStateFlow(prefs.getBoolean(K_CLIP_HISTORY_ON, true))
+    val clipboardHistoryEnabled: StateFlow<Boolean> = _clipboardHistoryEnabled.asStateFlow()
+    fun setClipboardHistoryEnabled(v: Boolean) {
+        _clipboardHistoryEnabled.value = v
+        prefs.edit().putBoolean(K_CLIP_HISTORY_ON, v).apply()
+        if (!v) clearClipboardHistory()
+    }
+
+    // Local-only clipboard history, newest first, max 20 entries.
+    private val _clipboardHistory = MutableStateFlow(loadClipboardHistory())
+    val clipboardHistory: StateFlow<List<String>> = _clipboardHistory.asStateFlow()
+
+    private fun loadClipboardHistory(): List<String> {
+        val raw = prefs.getString(K_CLIP_HISTORY, null) ?: return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveClipboardHistory(list: List<String>) {
+        val arr = org.json.JSONArray()
+        list.forEach { arr.put(it) }
+        prefs.edit().putString(K_CLIP_HISTORY, arr.toString()).apply()
+    }
+
+    /** Record a copy: dedupe (case-sensitive), newest first, cap at [CLIP_HISTORY_MAX]. */
+    fun recordClipboard(text: String) {
+        if (!_clipboardHistoryEnabled.value) return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val next = (listOf(text) + _clipboardHistory.value.filter { it != text }).take(CLIP_HISTORY_MAX)
+        _clipboardHistory.value = next
+        saveClipboardHistory(next)
+    }
+
+    fun clearClipboardHistory() {
+        _clipboardHistory.value = emptyList()
+        prefs.edit().remove(K_CLIP_HISTORY).apply()
+    }
+
     private companion object {
+        const val CLIP_HISTORY_MAX = 20
+        const val K_COPY_JOIN = "copy_smart_join"
+        const val K_LINK_DETECT = "link_detection_enabled"
+        const val K_CLIP_HISTORY_ON = "clipboard_history_enabled"
+        const val K_CLIP_HISTORY = "clipboard_history"
         const val K_THEME = "theme_mode"
         const val K_TERM_THEME = "terminal_theme"
         const val K_FONT = "terminal_font_sp"

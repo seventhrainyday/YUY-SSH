@@ -426,37 +426,13 @@ internal class SelectionManager {
         snapshot.lines.getOrNull(row - snapshot.scrollback.size)
     }
 
-    private fun isWordChar(char: Char): Boolean = char.isLetterOrDigit() || char == '_'
+    private fun isWordChar(char: Char): Boolean = TerminalCopyTools.isWordChar(char)
 
     private fun findWordBoundaries(line: TerminalLine, col: Int): Pair<Int, Int> {
-        val cells = line.cells
-        if (cells.isEmpty()) return Pair(0, 0)
-        val safeCol = col.coerceIn(0, cells.lastIndex)
-
-        // If the touch is in trailing whitespace with no word to the right, snap to the last word.
-        if (!isWordChar(cells.charAt(safeCol))) {
-            val lastWordEnd = cells.indices.lastOrNull { isWordChar(cells.charAt(it)) }
-            if (lastWordEnd != null && lastWordEnd < safeCol) {
-                var start = lastWordEnd
-                while (start > 0 && isWordChar(cells.charAt(start - 1))) start--
-                return Pair(start, lastWordEnd)
-            }
-        }
-
-        val startChar = cells.charAt(safeCol)
-        val targetingWord = isWordChar(startChar)
-
-        var start = safeCol
-        while (start > 0 && isWordChar(cells.charAt(start - 1)) == targetingWord) {
-            start--
-        }
-
-        var end = safeCol
-        while (end < cells.size - 1 && isWordChar(cells.charAt(end + 1)) == targetingWord) {
-            end++
-        }
-
-        return Pair(start, end)
+        val text = line.columnText
+        if (text.isEmpty()) return Pair(0, 0)
+        val bounds = TerminalCopyTools.wordBounds(text, col)
+        return Pair(bounds.first, bounds.last)
     }
 
     private fun lastContentCol(line: TerminalLine): Int {

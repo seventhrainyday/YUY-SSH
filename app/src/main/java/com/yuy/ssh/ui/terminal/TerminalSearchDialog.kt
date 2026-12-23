@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,8 +38,9 @@ import org.connectbot.terminal.TerminalSearchBridge
 fun TerminalSearchDialog(
     bridge: TerminalSearchBridge?,
     onDismiss: () -> Unit,
+    initialQuery: String = "",
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
     var ignoreCase by remember { mutableStateOf(true) }
     var matches by remember { mutableStateOf<List<TerminalMatch>>(emptyList()) }
     var searched by remember { mutableStateOf(false) }
@@ -54,6 +56,11 @@ fun TerminalSearchDialog(
         matches = TerminalSearch.findMatches(text, query, ignoreCase)
         searched = true
         note = if (matches.isEmpty()) "没有匹配" else null
+    }
+
+    // 1.7.3: "搜索选中文本" opens the dialog with a prefilled query — run the search once.
+    LaunchedEffect(initialQuery) {
+        if (initialQuery.isNotBlank()) doSearch()
     }
 
     AlertDialog(

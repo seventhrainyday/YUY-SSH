@@ -353,6 +353,16 @@ fun Terminal(
     letterSpacingEm: Float = 0f,
     /** 1.7.1: inner content padding so glyphs are not clipped by rounded corners. */
     contentPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
+    /** 1.7.3: underline clickable elements (URL/IPv4/IPv6/path/git hash) and open the link menu. */
+    linkDetectionEnabled: Boolean = false,
+    /** 1.7.3: notified when the selection mode turns on/off. */
+    onSelectionActiveChanged: ((Boolean) -> Unit)? = null,
+    /** 1.7.3: "搜索选中文本" from the selection toolbar. */
+    onSearchSelection: ((String) -> Unit)? = null,
+    /** 1.7.3: smart-join (glue soft-wrapped lines) for copy actions. */
+    smartJoinEnabled: Boolean = true,
+    /** 1.7.3: called after a copy action inside the terminal (clipboard history / toast). */
+    onTextCopied: ((String) -> Unit)? = null,
 ) {
     if (LocalInspectionMode.current) {
         TerminalPreview(modifier, backgroundColor, foregroundColor)
@@ -392,6 +402,11 @@ fun Terminal(
         resizeSuspended = resizeSuspended,
         onPageGesture = onPageGesture,
         onSearchBridgeAvailable = onSearchBridgeAvailable,
+        linkDetectionEnabled = linkDetectionEnabled,
+        onSelectionActiveChanged = onSelectionActiveChanged,
+        onSearchSelection = onSearchSelection,
+        smartJoinEnabled = smartJoinEnabled,
+        onTextCopied = onTextCopied,
     )
 }
 
@@ -437,6 +452,11 @@ internal fun TerminalWithAccessibility(
     lineHeightScale: Float = 1f,
     letterSpacingEm: Float = 0f,
     contentPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
+    linkDetectionEnabled: Boolean = false,
+    onSelectionActiveChanged: ((Boolean) -> Unit)? = null,
+    onSearchSelection: ((String) -> Unit)? = null,
+    smartJoinEnabled: Boolean = true,
+    onTextCopied: ((String) -> Unit)? = null,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -483,6 +503,9 @@ internal fun TerminalWithAccessibility(
             override val rows: Int
                 get() = screenState.snapshot.rows
 
+            override val cols: Int
+                get() = screenState.snapshot.cols
+
             override val scrollbackPosition: Int
                 get() = screenState.scrollbackPosition
 
@@ -515,6 +538,9 @@ internal fun TerminalWithAccessibility(
 
     // Magnifying glass state
     var showMagnifier by remember(terminalEmulator) { mutableStateOf(false) }
+    // 1.7.3: tiny menu shown after tapping a detected clickable element (URL/IP/path/git hash).
+    var linkTapMenu by remember(terminalEmulator) { mutableStateOf<Pair<DetectedLink, Offset>?>(null) }
+    var linkTapJob by remember(terminalEmulator) { mutableStateOf<Job?>(null) }
     var magnifierFingerPosition by remember(terminalEmulator) { mutableStateOf(Offset.Zero) }
     var magnifierTargetPosition by remember(terminalEmulator) { mutableStateOf(Offset.Zero) }
 
@@ -727,6 +753,10 @@ internal fun TerminalWithAccessibility(
     SideEffect {
         screenState.onSnapshotChanged = selectionManager::onSnapshotChanged
     }
+    val currentOnSelectionActiveChanged by rememberUpdatedState(onSelectionActiveChanged)
+    LaunchedEffect(selectionManager.mode) {
+        currentOnSelectionActiveChanged?.invoke(selectionManager.mode != SelectionMode.NONE)
+    }
 
     // Selection controller - expose API for external control
     val selectionController = remember(terminalEmulator, selectionManager, clipboardManager, screenState, textPaint, baseCharWidth) {
@@ -934,6 +964,7 @@ internal fun TerminalWithAccessibility(
         object {
             var lastTimestamp = 0L
             var lastPosition = Offset.Zero
+            var tapCount = 0
         }
     }
 
@@ -1062,8 +1093,9 @@ internal fun TerminalWithAccessibility(
         LaunchedEffect(screenState) {
             snapshotFlow { screenState.snapshot.lines.size to screenState.snapshot.scrollback.size }
                 .collect {
-                    // Only auto-scroll if user was already at bottom
-                    if (screenState.scrollbackPosition == 0) {
+                    // Only auto-scroll if user was already at bottom and not in selection mode
+                    // (a live selection must not be pushed away by new output).
+                    if (screenState.scrollbackPosition == 0 && selectionManager.mode == SelectionMode.NONE) {
                         screenState.scrollToBottom()
                         scrollOffset.snapTo(0f)
                     }
@@ -1107,6 +1139,9 @@ internal fun TerminalWithAccessibility(
                     awaitEachGesture {
                         var gestureType: GestureType = GestureType.Undetermined
                         val down = awaitFirstDown(requireUnconsumed = true)
+                        // A new touch cancels a pending delayed link-tap menu (so a double tap selects a word instead).
+                        linkTapJob?.cancel()
+                        linkTapJob = null
                         val isFinger = down.type == PointerType.Touch
                         val releaseFilter = SelectionReleaseFilter<SelectionRange>()
                         val selectionEdgeReach = SelectionEdgeReach(
@@ -1182,13 +1217,16 @@ internal fun TerminalWithAccessibility(
                             (down.position - tapTracker.lastPosition).getDistanceSquared() < touchSlopSquared
 
                         if (isDoubleTap) {
+                            // 2nd tap = select word; 3rd tap = select the whole line.
+                            val tapIndex = tapTracker.tapCount + 1
+                            val multiMode = if (tapIndex >= 3) SelectionMode.LINE else SelectionMode.WORD
                             gestureType = GestureType.Selection
                             val target = selectionPoint(down.position)
                             val tapCol = (target.x / baseCharWidth).toInt()
                                 .coerceIn(0, screenState.snapshot.cols - 1)
                             val tapRow = (target.y / baseCharHeight).toInt()
                                 .coerceIn(0, screenState.snapshot.rows - 1)
-                            selectionManager.startSelection(tapRow, textPaint.logicalColumn(screenState, tapRow, tapCol, baseCharWidth), screenState.snapshot.cols, SelectionMode.WORD, screenState.snapshot, screenState.scrollbackPosition)
+                            selectionManager.startSelection(tapRow, textPaint.logicalColumn(screenState, tapRow, tapCol, baseCharWidth), screenState.snapshot.cols, multiMode, screenState.snapshot, screenState.scrollbackPosition)
                             selectionManager.selectionRange?.let { releaseFilter.record(it, down.uptimeMillis) }
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             showMagnifier = true
@@ -1196,7 +1234,9 @@ internal fun TerminalWithAccessibility(
                             magnifierTargetPosition = target
                             onAutoScroll = { if (selectionManager.isSelecting) selectAt(autoScrollPointer, android.os.SystemClock.uptimeMillis()) }
                             startAutoScroll()
-                            tapTracker.lastTimestamp = 0L // prevent triple-tap double triggers
+                            tapTracker.tapCount = tapIndex
+                            tapTracker.lastTimestamp = down.uptimeMillis
+                            tapTracker.lastPosition = down.position
                         }
 
                         // 1. Check if touching a selection handle first
@@ -1516,6 +1556,7 @@ internal fun TerminalWithAccessibility(
                         if (gestureCancelled) {
                             showMagnifier = false
                             tapTracker.lastTimestamp = 0L
+                            tapTracker.tapCount = 0
                             return@awaitEachGesture
                         }
 
@@ -1615,17 +1656,34 @@ internal fun TerminalWithAccessibility(
                                         // User tapped on a hyperlink
                                         currentOnHyperlinkClick(hyperlinkUrl)
                                     } else {
-                                        // Request focus when terminal is tapped to show keyboard
-                                        if (currentKeyboardEnabled) {
-                                            focusRequester.requestFocus()
-                                            if (currentShouldShowIme) imeInputView?.showIme()
+                                        val logicalCol = textPaint.logicalColumn(screenState, tapRow, tapCol, baseCharWidth)
+                                        val detected = if (linkDetectionEnabled) {
+                                            TerminalCopyTools.linkAt(screenState.getVisibleLine(tapRow).text, logicalCol)
+                                        } else null
+                                        if (detected != null) {
+                                            // Delay the menu by the double-tap window so a quick second tap
+                                            // still lands on double-tap word selection.
+                                            linkTapJob?.cancel()
+                                            val pos = down.position
+                                            val timeout = viewConfiguration.doubleTapTimeoutMillis
+                                            linkTapJob = scope.launch {
+                                                delay(timeout + 40L)
+                                                linkTapMenu = detected to pos
+                                            }
+                                        } else {
+                                            // Request focus when terminal is tapped to show keyboard
+                                            if (currentKeyboardEnabled) {
+                                                focusRequester.requestFocus()
+                                                if (currentShouldShowIme) imeInputView?.showIme()
+                                            }
+                                            currentOnTerminalTap()
                                         }
-                                        currentOnTerminalTap()
                                     }
                                 }
-                                // Record tap for double-tap detection
+                                // Record tap for double/triple-tap detection
                                 tapTracker.lastTimestamp = down.uptimeMillis
                                 tapTracker.lastPosition = down.position
+                                tapTracker.tapCount = 1
                             }
 
                             else -> {}
@@ -1727,6 +1785,7 @@ internal fun TerminalWithAccessibility(
                         selectionManager = selectionManager,
                         selectionBackgroundColor = selectionBackgroundColor,
                         selectionForegroundColor = selectionForegroundColor,
+                        linkDetectionEnabled = linkDetectionEnabled,
                     )
                 }
 
@@ -1881,6 +1940,8 @@ internal fun TerminalWithAccessibility(
                                 val selectedText =
                                     selectionManager.getSelectedText(screenState.snapshot, screenState.scrollbackPosition)
                                 clipboardManager.setText(AnnotatedString(selectedText))
+                                onTextCopied?.invoke(selectedText)
+                                android.widget.Toast.makeText(context, "已复制", android.widget.Toast.LENGTH_SHORT).show()
                                 selectionManager.clearSelection()
                             },
                             modifier = Modifier.size(COPY_BUTTON_SIZE),
@@ -1950,6 +2011,69 @@ internal fun TerminalWithAccessibility(
                                         overflowMenuExpanded = false
                                     },
                                 )
+                                if (onSearchSelection != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.terminal_selection_search)) },
+                                        onClick = {
+                                            val selectedText = selectionManager.getSelectedText(
+                                                screenState.snapshot,
+                                                screenState.scrollbackPosition,
+                                            )
+                                            selectionManager.clearSelection()
+                                            onSearchSelection(selectedText)
+                                            overflowMenuExpanded = false
+                                        },
+                                    )
+                                }
+                                // 1.7.3: one-tap copy actions (screen / scrollback / last command output)
+                                DropdownMenuItem(
+                                    text = { Text("复制当前屏") },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        val snap = screenState.snapshot
+                                        val text = TerminalCopyTools.smartJoin(snap.lines.map { it.text }, snap.cols, smartJoinEnabled)
+                                        if (text.isNotBlank()) {
+                                            clipboardManager.setText(AnnotatedString(text))
+                                            onTextCopied?.invoke(text)
+                                            android.widget.Toast.makeText(context, "已复制当前屏", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                        selectionManager.clearSelection()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("复制全部 scrollback") },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        val snap = screenState.snapshot
+                                        val all = snap.scrollback.map { it.text } + snap.lines.map { it.text }
+                                        val text = TerminalCopyTools.smartJoin(all, snap.cols, smartJoinEnabled)
+                                        if (text.isNotBlank()) {
+                                            clipboardManager.setText(AnnotatedString(text))
+                                            onTextCopied?.invoke(text)
+                                            android.widget.Toast.makeText(context, "已复制全部 scrollback", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                        selectionManager.clearSelection()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("复制上一条命令输出") },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        val snap = screenState.snapshot
+                                        val all = snap.scrollback.map { it.text } + snap.lines.map { it.text }
+                                        val out = TerminalCopyTools.extractLastCommandOutput(all)
+                                        val text = if (out != null) {
+                                            TerminalCopyTools.smartJoin(out.split("\n"), snap.cols, smartJoinEnabled)
+                                        } else {
+                                            TerminalCopyTools.smartJoin(snap.lines.map { it.text }, snap.cols, smartJoinEnabled)
+                                        }
+                                        clipboardManager.setText(AnnotatedString(text))
+                                        onTextCopied?.invoke(text)
+                                        val msg = if (out != null) "已复制上一条命令输出" else "未识别到提示符，已复制当前屏"
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        selectionManager.clearSelection()
+                                    },
+                                )
                                 if (onPasteRequest != null) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.terminal_selection_paste)) },
@@ -1977,6 +2101,51 @@ internal fun TerminalWithAccessibility(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // 1.7.3: small menu for a tapped clickable element (URL / IP / path / git hash)
+        linkTapMenu?.let { (link, pos) ->
+            val menuContext = LocalContext.current
+            Box(
+                modifier = Modifier.offset(
+                    x = with(density) { pos.x.toDp() },
+                    y = with(density) { pos.y.toDp() },
+                ),
+            ) {
+                DropdownMenu(expanded = true, onDismissRequest = { linkTapMenu = null }) {
+                    if (link.kind == LinkKind.URL) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.terminal_link_open)) },
+                            onClick = {
+                                linkTapMenu = null
+                                currentOnHyperlinkClick(link.text)
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.terminal_link_copy)) },
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(link.text))
+                            linkTapMenu = null
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.terminal_link_share)) },
+                        onClick = {
+                            linkTapMenu = null
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, link.text)
+                                if (menuContext !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try {
+                                menuContext.startActivity(Intent.createChooser(intent, null))
+                            } catch (_: ActivityNotFoundException) {
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -2025,17 +2194,24 @@ private fun TerminalRows(
     selectionManager: SelectionManager,
     selectionBackgroundColor: Color,
     selectionForegroundColor: Color,
+    linkDetectionEnabled: Boolean = false,
 ) {
     val rowCount by remember(screenState) { derivedStateOf { screenState.snapshot.rows } }
     Canvas(Modifier.fillMaxSize()) { TerminalFrameTrace.draw(screenState.snapshot) }
     // Cross-row URL detection depends on visible contents, not cursor/sequence updates.
-    val hyperlinkMasks = remember(screenState, autoDetectUrls) {
+    val hyperlinkMasks = remember(screenState, autoDetectUrls, linkDetectionEnabled) {
         derivedStateOf {
-            if (!autoDetectUrls) {
+            if (!autoDetectUrls && !linkDetectionEnabled) {
                 emptyList()
             } else {
                 List(screenState.snapshot.rows) { row ->
-                    BooleanArray(screenState.snapshot.cols) { col -> screenState.getHyperlinkUrlAt(row, col, autoDetectUrls = true) != null }
+                    val links = if (linkDetectionEnabled) {
+                        TerminalCopyTools.detectLinks(screenState.getVisibleLine(row).text)
+                    } else emptyList()
+                    BooleanArray(screenState.snapshot.cols) { col ->
+                        screenState.getHyperlinkUrlAt(row, col, autoDetectUrls = autoDetectUrls) != null ||
+                            links.any { col >= it.start && col < it.endExclusive }
+                    }
                 }
             }
         }

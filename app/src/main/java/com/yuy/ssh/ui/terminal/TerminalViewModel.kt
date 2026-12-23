@@ -58,6 +58,17 @@ class TerminalViewModel @Inject constructor(
     val keyboardKeyOrder = appSettings.keyboardKeyOrder
     val haptics = appSettings.haptics
 
+    // 1.7.3: terminal copy enhancements
+    val copySmartJoin = appSettings.copySmartJoin
+    fun setCopySmartJoin(v: Boolean) = appSettings.setCopySmartJoin(v)
+    val linkDetectionEnabled = appSettings.linkDetectionEnabled
+    fun setLinkDetectionEnabled(v: Boolean) = appSettings.setLinkDetectionEnabled(v)
+    val clipboardHistoryEnabled = appSettings.clipboardHistoryEnabled
+    fun setClipboardHistoryEnabled(v: Boolean) = appSettings.setClipboardHistoryEnabled(v)
+    val clipboardHistory = appSettings.clipboardHistory
+    fun recordClipboard(text: String) = appSettings.recordClipboard(text)
+    fun clearClipboardHistory() = appSettings.clearClipboardHistory()
+
     val snippets: StateFlow<List<SnippetEntity>> = snippetRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -128,5 +139,11 @@ class TerminalViewModel @Inject constructor(
     fun sendSnippet(command: String) {
         val id = sessions.activeId.value ?: return
         sessions.sendSpecial(id, command + "\r")
+    }
+
+    /** 1.7.3: paste raw text into the active session (no Enter). */
+    fun sendText(text: String) {
+        val id = sessions.activeId.value ?: return
+        sessions.sendSpecial(id, text)
     }
 }

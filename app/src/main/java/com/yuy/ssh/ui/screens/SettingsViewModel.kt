@@ -56,6 +56,15 @@ class SettingsViewModel @Inject constructor(
     val osc52Enabled = appSettings.osc52Enabled
     fun setOsc52Enabled(v: Boolean) = appSettings.setOsc52Enabled(v)
 
+    // ---- 1.7.3: terminal copy enhancements ----
+    val copySmartJoin = appSettings.copySmartJoin
+    fun setCopySmartJoin(v: Boolean) = appSettings.setCopySmartJoin(v)
+    val linkDetectionEnabled = appSettings.linkDetectionEnabled
+    fun setLinkDetectionEnabled(v: Boolean) = appSettings.setLinkDetectionEnabled(v)
+    val clipboardHistoryEnabled = appSettings.clipboardHistoryEnabled
+    fun setClipboardHistoryEnabled(v: Boolean) = appSettings.setClipboardHistoryEnabled(v)
+    fun clearClipboardHistory() = appSettings.clearClipboardHistory()
+
     /** Copies a user-picked TTF/OTF into app files and selects it. */
     fun importTerminalFont(uri: android.net.Uri) {
         viewModelScope.launch(Dispatchers.IO) {
