@@ -47,4 +47,5 @@
 - 键盘栏：单行模式增加 `navigationBarsPadding()`；单行只显示 Esc/Tab/方向键（排除 PgUp/PgDn/Home/End，二行模式或自定义顺序仍可用）。
 - 状态：`./gradlew testDebugUnitTest` 149/0 通过；**Redroid Android 13 x86_64 复验通过**（`docs/screenshots/hotfix-1.7.1-terminal.png`）：MOTD 首行 `Welcome to yuy-test-sshd (MOTD line 1)` 的 W 完整、行尾 `1)` 完整，提示符 `demo@yuy:~$` 完整，键盘栏（Ctrl/Alt/Esc/Tab/方向键…）在系统导航条之上不重叠。
 - 说明：之前自动化「点主机卡片没反应」并非 App bug，而是此前脚本误把文字输入了主机页搜索框，文本框处于选中态并弹出 Paste/Select all 菜单，吃掉了点击；清空搜索框后点击正常进入主机详情。
-- 真机（物理手机，420dpi+）待用户复验；截图回归测试（80 列 + 首尾标记 × 字号/字距/行高）仍待补。
+- 真机（物理手机，420dpi+）待用户复验。
+- 回归测试：新增 `TerminalClipRegressionTest`（4 例：默认 / 行高 24sp / 字距 +2.5sp / 字距 -0.5sp + 小字号，80 列 `A…Z` 行断言墨迹全部落在 10dp 内边距内、不触边）；**注意**：真实 termlib `Terminal` 依赖 JNI `jni_cb_term`，Robolectric JVM 测试无法加载，故此测试验证的是布局契约（clip 在外、padding 在内 + 等宽 80 列文本），真机/模拟器由上面的截图验证覆盖。

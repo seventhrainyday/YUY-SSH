@@ -33,7 +33,7 @@
 
 ## 进行中（1.7.1 真机热修）
 - 1.7.1 设备复验：**Redroid 已通过**（`docs/screenshots/hotfix-1.7.1-terminal.png`：首行/提示符/行尾完整、键盘栏在导航条之上）。物理真机（420dpi+）待用户复验。
-- 待补：终端裁切截图回归测试（80 列重复字符 + 首尾标记 × 字号/字距/行高组合）。
+- 终端裁切回归：`TerminalClipRegressionTest`（4 例）已加；注意真实 Terminal 需 JNI `jni_cb_term`，JVM 单测只能测布局契约。
 
 ## 下一步（按顺序）
 1. **桌面小部件（Glance）**：`androidx.glance:glance-appwidget`，显示最近/收藏主机（名称+在线状态），点击直达终端（复用 `PendingNav.openTerminalId`）；manifest 注册 appwidget receiver + xml provider 配置；README/docs 同步。
