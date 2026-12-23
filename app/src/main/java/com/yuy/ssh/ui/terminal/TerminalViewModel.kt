@@ -35,6 +35,8 @@ class TerminalViewModel @Inject constructor(
         appSettings.setTerminalBoldBright(next)
         sessions.applyBoldBright(next)
     }
+    val terminalLetterSpacing = appSettings.terminalLetterSpacing
+    fun setTerminalLetterSpacing(v: Float) = appSettings.setTerminalLetterSpacing(v)
     val terminalLineHeight = appSettings.terminalLineHeight
     fun setTerminalLineHeight(v: Float) = appSettings.setTerminalLineHeight(v)
     val terminalBgOpaque = appSettings.terminalBgOpaque

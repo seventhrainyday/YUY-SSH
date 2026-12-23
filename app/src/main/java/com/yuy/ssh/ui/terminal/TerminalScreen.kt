@@ -105,6 +105,8 @@ fun TerminalScreen(
     val cursorStyle by viewModel.terminalCursorStyle.collectAsStateWithLifecycle()
     val lineHeight by viewModel.terminalLineHeight.collectAsStateWithLifecycle()
     val boldBright by viewModel.terminalBoldBright.collectAsStateWithLifecycle()
+    val letterSpacing by viewModel.terminalLetterSpacing.collectAsStateWithLifecycle()
+    var showLetterSpacing by remember { mutableStateOf(false) }
     val bgOpaque by viewModel.terminalBgOpaque.collectAsStateWithLifecycle()
     val bgAlpha by viewModel.terminalBgAlpha.collectAsStateWithLifecycle()
     var showOpacity by remember { mutableStateOf(false) }
@@ -222,6 +224,10 @@ fun TerminalScreen(
                             onClick = { showMenu = false; showLineHeight = true },
                         )
                         DropdownMenuItem(
+                            text = { Text("字间距…（%.2f em）".format(letterSpacing)) },
+                            onClick = { showMenu = false; showLetterSpacing = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text(if (keepScreenOn) "关闭屏幕常亮" else "保持屏幕常亮") },
                             onClick = { showMenu = false; viewModel.setKeepScreenOn(!keepScreenOn) },
                         )
@@ -318,6 +324,7 @@ fun TerminalScreen(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
                 lineHeightScale = lineHeight,
+                letterSpacingEm = letterSpacing,
                 modifier = Modifier.weight(1f).fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .then(
@@ -414,6 +421,23 @@ fun TerminalScreen(
         TerminalSearchDialog(bridge = searchBridge, onDismiss = { showSearch = false })
     }
 
+    if (showLetterSpacing) {
+        AlertDialog(
+            onDismissRequest = { showLetterSpacing = false },
+            title = { Text("终端字间距") },
+            text = {
+                Column {
+                    Text("当前 %.2f em（正数更松，负数更紧）".format(letterSpacing))
+                    Slider(
+                        value = letterSpacing,
+                        onValueChange = { viewModel.setTerminalLetterSpacing(it) },
+                        valueRange = -0.05f..0.25f,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLetterSpacing = false }) { Text("完成") } },
+        )
+    }
     if (showLineHeight) {
         AlertDialog(
             onDismissRequest = { showLineHeight = false },

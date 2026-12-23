@@ -105,6 +105,15 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putBoolean(K_TERM_BOLD_BRIGHT, v).apply()
     }
 
+    // ---- 5C: terminal letter spacing (em) ----
+    private val _terminalLetterSpacing = MutableStateFlow(prefs.getFloat(K_TERM_LETTER_SP, 0f))
+    val terminalLetterSpacing: StateFlow<Float> = _terminalLetterSpacing.asStateFlow()
+    fun setTerminalLetterSpacing(v: Float) {
+        val sp = v.coerceIn(-0.05f, 0.25f)
+        _terminalLetterSpacing.value = sp
+        prefs.edit().putFloat(K_TERM_LETTER_SP, sp).apply()
+    }
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -269,5 +278,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_BG_ALPHA = "terminal_bg_alpha"
         const val K_TERM_LINE_H = "terminal_line_height"
         const val K_TERM_BOLD_BRIGHT = "terminal_bold_bright"
+        const val K_TERM_LETTER_SP = "terminal_letter_spacing"
     }
 }

@@ -348,6 +348,8 @@ fun Terminal(
     onSearchBridgeAvailable: ((TerminalSearchBridge) -> Unit)? = null,
     /** 5C: extra line spacing multiplier applied to the cell height (1 = default). */
     lineHeightScale: Float = 1f,
+    /** 5C: extra letter spacing in em added to every cell (0 = default). */
+    letterSpacingEm: Float = 0f,
 ) {
     if (LocalInspectionMode.current) {
         TerminalPreview(modifier, backgroundColor, foregroundColor)
@@ -371,6 +373,7 @@ fun Terminal(
         forcedSize = forcedSize,
         modifierManager = modifierManager,
         lineHeightScale = lineHeightScale,
+        letterSpacingEm = letterSpacingEm,
         onSelectionControllerAvailable = onSelectionControllerAvailable,
         onHyperlinkClick = onHyperlinkClick,
         onComposeControllerAvailable = onComposeControllerAvailable,
@@ -428,6 +431,7 @@ internal fun TerminalWithAccessibility(
     onPageGesture: ((Int) -> Unit)? = null,
     onSearchBridgeAvailable: ((TerminalSearchBridge) -> Unit)? = null,
     lineHeightScale: Float = 1f,
+    letterSpacingEm: Float = 0f,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -648,8 +652,9 @@ internal fun TerminalWithAccessibility(
     }
 
     // Base character dimensions (unzoomed)
-    val baseCharWidth = remember(textPaint) {
-        textPaint.measureText("M")
+    val baseCharWidth = remember(textPaint, letterSpacingEm) {
+        textPaint.letterSpacing = letterSpacingEm
+        textPaint.measureText("M") + letterSpacingEm * textPaint.textSize
     }
 
     // Snap to integer pixels so adjacent rows share a pixel boundary; otherwise
