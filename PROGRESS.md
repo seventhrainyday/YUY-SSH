@@ -2,7 +2,8 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.7.0 / versionCode 29**（`app/build.gradle.kts`）。
+- 版本：**1.7.1 / versionCode 30**（1.7.1 真机热修：终端 `contentPadding=10dp` 置于测量区内部，修复圆角裁切首尾字符；键盘栏 `navigationBarsPadding`；单行键盘排除 PgUp/PgDn/Home/End）。1.7.1 **未打 GitHub release**（等真机复验后打）。
+- 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
 - GitHub release：`v1.7.0` 已发布（Latest），5 个 ABI APK + notes（`/opt/data/workspace/release_notes_v1.7.0.md`）。
 - 测试基线：**149 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
 - 阶段：5A、5B、5C 完成；5D 完成 6 项（OSC52、鼠标模式、会话日志、大屏分屏、动态快捷方式、命令面板），**只差桌面小部件（Glance）**。
@@ -29,6 +30,10 @@
 - termlib-fork：`TerminalEmulator.setCursorOverride`、`var boldAsBright`（setter 调 native+重绘）、`lineHeightScale`/`letterSpacingEm`。
 - 设置：`ui/screens/SettingsScreen.kt`（`SettingsGroup` 玻璃分组 + 行分隔线 + 值/箭头）。
 - 5D：`shortcut/AppShortcuts.kt`（动态快捷方式）、`ui/PendingNav.kt`（`openTerminalId`）、`session/SessionManager.kt`（OSC52 `writeClipboard`、日志 `startLogging/stopLogging/stripAnsi`、鼠标 `sendSpecial` 序列）。
+
+## 进行中（1.7.1 真机热修）
+- 1.7.1 设备复验**未完成**：模拟器（Redroid）已重建主机 `release-smoke`（127.0.0.1:2222 / demo），但自动化脚本点击主机卡片打开终端未成功（列表停在主机页）；需要手动进终端截图确认 MOTD 首行 W、提示符、行尾 guides/setup-alpine 完整、键盘栏不与手势条重叠。
+- 待补：终端裁切截图回归测试（80 列重复字符 + 首尾标记 × 字号/字距/行高组合）。
 
 ## 下一步（按顺序）
 1. **桌面小部件（Glance）**：`androidx.glance:glance-appwidget`，显示最近/收藏主机（名称+在线状态），点击直达终端（复用 `PendingNav.openTerminalId`）；manifest 注册 appwidget receiver + xml provider 配置；README/docs 同步。
