@@ -88,3 +88,7 @@ release 签名通过环境变量注入（`YUY_KEYSTORE` / `YUY_KS_PASS` / `YUY_K
 ## 许可证
 第三方依赖均为宽松许可（Apache-2.0 / BSD-style / MIT 等，详见 `docs/licenses.md`）。
 本仓库自身尚未声明开源许可证（可后续补充）。
+
+## 进度与接续
+
+当前状态、下一步与关键环境信息见 [PROGRESS.md](PROGRESS.md)（新会话先读它）。
