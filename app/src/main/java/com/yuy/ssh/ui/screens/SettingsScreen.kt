@@ -229,12 +229,10 @@ fun SettingsScreen(
         )
     }
     if (termThemeDialog) {
-        OptionDialog(
-            title = "终端配色",
-            options = TerminalThemes.all.map { it.label to it.id },
-            selected = terminalThemeId,
-            onDismiss = { termThemeDialog = false },
-            onPick = { viewModel.setTerminalThemeManual(it); termThemeDialog = false },
+        com.yuy.ssh.ui.terminal.TerminalThemePickerDialog(
+            currentId = terminalThemeId,
+            onConfirm = { viewModel.setTerminalThemeManual(it); termThemeDialog = false },
+            onCancel = { termThemeDialog = false },
         )
     }
     if (pinDialog) {

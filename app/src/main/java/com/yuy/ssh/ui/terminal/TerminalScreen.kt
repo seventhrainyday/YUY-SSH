@@ -352,10 +352,22 @@ fun TerminalScreen(
     }
 
     if (showThemeDialog) {
-        TerminalThemeDialog(
+        val previewState = remember { mutableStateOf(terminalThemeId) }
+        TerminalThemePickerDialog(
             currentId = terminalThemeId,
-            onPick = { viewModel.setTerminalTheme(it); showThemeDialog = false },
-            onDismiss = { showThemeDialog = false },
+            previewId = previewState.value,
+            onPreview = { id ->
+                previewState.value = id
+                viewModel.applyTerminalTheme(id) // live preview on all sessions
+            },
+            onConfirm = { id ->
+                viewModel.setTerminalTheme(id)
+                showThemeDialog = false
+            },
+            onCancel = {
+                viewModel.applyTerminalTheme(terminalThemeId) // restore
+                showThemeDialog = false
+            },
         )
     }
 

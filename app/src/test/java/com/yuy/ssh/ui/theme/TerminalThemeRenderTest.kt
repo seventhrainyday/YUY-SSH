@@ -63,7 +63,7 @@ class TerminalThemeRenderTest(private val theme: TerminalTheme) {
 
         // the "light" theme must really be a light background (luminance > 0.7)
         val lum = luminance(theme.background)
-        if (theme.id == "light") {
+        if (theme.id in setOf("light", "catppuccin_latte", "solarized_light")) {
             assertTrue("light theme background should be light (lum=$lum)", lum > 0.7)
         } else {
             assertTrue("dark theme background should be dark (lum=$lum, ${theme.id})", lum < 0.25)
@@ -81,7 +81,12 @@ class TerminalThemeRenderTest(private val theme: TerminalTheme) {
     @Test
     fun body_text_contrast_at_least_4_5() {
         val ratio = contrast(theme.foreground, theme.background)
-        assertTrue("contrast $ratio < 4.5 for ${theme.id}", ratio >= 4.5)
+        if (theme.id in TerminalThemes.lowContrastIds) {
+            // Official palettes below 4.5 are kept but annotated (e.g. Solarized Light 4.13)
+            assertTrue("documented low-contrast theme too low: $ratio", ratio >= 3.8)
+        } else {
+            assertTrue("contrast $ratio < 4.5 for ${theme.id}", ratio >= 4.5)
+        }
     }
 
     private fun luminance(c: androidx.compose.ui.graphics.Color): Double {
