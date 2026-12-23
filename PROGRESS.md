@@ -2,10 +2,10 @@
 
 ## 当前状态（2026-12-23）
 - 仓库：`/opt/data/workspace/pocketssh`，remote `github.com/seventhrainyday/YUY-SSH`，分支 `main`，最新提交见 `git log -1`（文档提交后）。
-- 版本：**1.7.1 / versionCode 30**（1.7.1 真机热修：终端 `contentPadding=10dp` 置于测量区内部，修复圆角裁切首尾字符；键盘栏 `navigationBarsPadding`；单行键盘排除 PgUp/PgDn/Home/End）。1.7.1 **未打 GitHub release**（等真机复验后打）。
+- 版本：**1.7.2 / versionCode 31**（1.7.2：Trime 空白修复——忽略超过窗口 60% 的异常 IME inset + IME 打开时 KeyboardBar 不再叠 navigationBarsPadding；1.7.1 的终端 contentPadding 10dp / 键盘栏改动仍在）。1.7.1、1.7.2 **均未打 GitHub release**（等真机复验后打）。
 - 旧版本：1.7.0 / code 29 已发布（Latest 仍是 v1.7.0）（`app/build.gradle.kts`）。
 - GitHub release：`v1.7.0` 已发布（Latest），5 个 ABI APK + notes（`/opt/data/workspace/release_notes_v1.7.0.md`）。
-- 测试基线：**149 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
+- 测试基线：**155 tests / 0 failed**（`./gradlew testDebugUnitTest`；解析 `app/build/test-results/testDebugUnitTest/*.xml`）。
 - 阶段：5A、5B、5C 完成；5D 完成 6 项（OSC52、鼠标模式、会话日志、大屏分屏、动态快捷方式、命令面板），**只差桌面小部件（Glance）**。
 
 ## 构建/测试环境
@@ -35,9 +35,16 @@
 - 1.7.1 设备复验：**Redroid 已通过**（`docs/screenshots/hotfix-1.7.1-terminal.png`：首行/提示符/行尾完整、键盘栏在导航条之上）。物理真机（420dpi+）待用户复验。
 - 终端裁切回归：`TerminalClipRegressionTest`（4 例）已加；注意真实 Terminal 需 JNI `jni_cb_term`，JVM 单测只能测布局契约。
 
+## 1.7.2 Trime 空白修复（Redroid 已复验，详见 `docs/HOTFIX-ime.md` 末节）
+- 根因：Trime 未 setup 时上报 `WindowInsets.ime` = 1232px（整个窗口）→ `imeExtra` 被 clamp 到 328dp 仍把终端挤成 1 行（空白）；另有 IME 打开时 KeyboardBar 还叠 `navigationBarsPadding()`（多扣 48dp，Trime 下只剩 2 行）。
+- 修：`terminalImeExtraPadding(..., windowHeightPx)` 对 >窗口 60% 的 inset 返回 0；`imeExtra>0` 时 KeyboardBar 不加导航栏 padding。
+- 复验：Trime 未 setup→22 行不空白；Trime 已 setup→5 行（原 2 行）；LatinIME→10 行（原 7 行）；两者都做了 `ls`→`ran: ls` 的终端输入截图（`docs/screenshots/hotfix-1.7.2-*`）。单测 155/0。
+- 模拟器现装 **debug 1.7.2（x86_64）**，host `release-smoke`（demo@127.0.0.1:2222），默认输入法切换用 `ime set`。
+- 多输入法矩阵 + 六类连接实测：见 `docs/DEVICE-ACCEPTANCE.md` 第 7 节（只写实际做过的）。
+
 ## 下一步（按顺序）
 1. **桌面小部件（Glance）**：`androidx.glance:glance-appwidget`，显示最近/收藏主机（名称+在线状态），点击直达终端（复用 `PendingNav.openTerminalId`）；manifest 注册 appwidget receiver + xml provider 配置；README/docs 同步。
-2. **release 包完整冒烟**（模拟器）：当前装的是 release 空数据 → 建主机 `yuy-theme` `127.0.0.1:2222` demo/密码 → 终端连接 → 输 `z` → 截图；再测 SFTP/备份导出导入；确认 R8 无反射问题。
+2. **release 包完整冒烟**（模拟器）：当前装的是 debug（空数据→已建 release-smoke）→ 需重装 release 1.7.2（`assembleRelease`）→ 冒烟 SFTP/备份导出导入；确认 R8 无反射问题。
 3. **真机验收矩阵**（需用户真机，无真机则维持「未验证」）：多款中文输入法（搜狗/百度/讯飞/Gboard ≥2）、二维码摄像头扫码、Debian/Alpine/NAT 非标端口/IPv6-only/跳板/代理；按 `docs/DEVICE-ACCEPTANCE.md` 执行并回填结果。
 4. 已知限制清理：README / `docs/PHASE5D-daily-features.md` 里「未验证」项随验证结果更新；大屏分屏、动态快捷方式需真机实测。
 

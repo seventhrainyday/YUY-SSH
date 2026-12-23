@@ -166,11 +166,18 @@ fun TerminalScreen(
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    // Clamp: some IMEs (e.g. Trime) report an inset as tall as the whole window, which would
-    // squeeze the terminal column to zero height (blank screen). Always leave room for the UI.
+    // Guard: some IMEs (e.g. Trime before its first-run setup) report an inset as tall as the
+    // whole window (1232 px on a 1280 px screen). Reserving that much squeezes the terminal to
+    // a single row (blank screen), so terminalImeExtraPadding ignores such values (returns 0).
+    val windowHeightPx = rootView.height
+    // Clamp: never let the IME inset squeeze the terminal column to zero height.
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val maxImeExtra = (screenHeightDp - 240).coerceAtLeast(0).dp
-    val imeExtra = minOf(terminalImeExtraPadding(imeBottomPx, navBottomPx), maxImeExtra)
+    val imeExtra = minOf(
+        terminalImeExtraPadding(imeBottomPx, navBottomPx, windowHeightPx),
+        maxImeExtra,
+    )
+    val imeActive = imeExtra > 0.dp
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -464,6 +471,7 @@ fun TerminalScreen(
                 twoRows = keyboardTwoRows,
                 keys = orderedKeys,
                 haptics = haptics,
+                imeVisible = imeActive,
             )
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -839,12 +847,16 @@ private fun KeyboardBar(
     twoRows: Boolean = false,
     keys: List<Pair<String, String>> = SPECIAL_KEYS,
     haptics: Boolean = true,
+    imeVisible: Boolean = false,
 ) {
     if (!twoRows) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                // When the IME is open its inset padding already lifts us above the keyboard,
+                // so the navigation-bar padding would only waste space (Trime's keyboard is
+                // tall enough that it squeezes the terminal to a couple of rows).
+                .then(if (imeVisible) Modifier else Modifier.navigationBarsPadding())
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1037,9 +1049,20 @@ private fun SnippetPlaceholderDialog(
  * Extra bottom padding for the terminal when the IME is open: the Scaffold innerPadding
  * already accounts for the navigation bar, so only the part of the IME inset above it
  * is added (prevents a double bottom gap).
+ *
+ * [windowHeightPx] guards against IMEs that report an inset as tall as the whole window
+ * (e.g. Trime before its first-run setup reports 1232 px on a 1280 px window). Reserving
+ * that much would squeeze the terminal to one row (blank screen), so such a value is
+ * ignored (returns 0). Pass 0 (default) to disable the guard.
  */
 @Composable
-fun terminalImeExtraPadding(imeBottomPx: Int, navBottomPx: Int): androidx.compose.ui.unit.Dp {
+fun terminalImeExtraPadding(
+    imeBottomPx: Int,
+    navBottomPx: Int,
+    windowHeightPx: Int = 0,
+): androidx.compose.ui.unit.Dp {
     val density = LocalDensity.current
+    if (imeBottomPx <= 0) return 0.dp
+    if (windowHeightPx > 0 && imeBottomPx > windowHeightPx * 3 / 5) return 0.dp
     return with(density) { (imeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
 }

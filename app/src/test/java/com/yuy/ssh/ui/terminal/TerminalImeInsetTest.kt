@@ -62,4 +62,34 @@ class TerminalImeInsetTest {
         assertTrue("kbar bottom ${kbar.bottom} must be above IME inset top $insetTop", kbar.bottom <= insetTop + 1f)
         assertTrue("lastline must be above kbar", last.bottom <= kbar.top + 1f)
     }
+
+    /**
+     * Trime before its first-run setup reports an IME inset as tall as the whole window
+     * (1232 px on a 1280 px screen) — reserving that squeezed the terminal to one row and the
+     * screen went blank. Such an inset must be ignored.
+     */
+    @Test
+    fun whole_window_ime_inset_is_ignored() {
+        var got: androidx.compose.ui.unit.Dp? = null
+        rule.setContent {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
+                got = terminalImeExtraPadding(imeBottomPx = 1232, navBottomPx = 96, windowHeightPx = 1280)
+            }
+        }
+        rule.waitForIdle()
+        assertTrue("whole-window IME inset must be ignored, got ${got?.value}", got != null && got!!.value == 0f)
+    }
+
+    /** A normal IME inset (Trime after setup: 676 px of 1280 px) still reserves space. */
+    @Test
+    fun normal_ime_inset_reserves_space() {
+        var got: androidx.compose.ui.unit.Dp? = null
+        rule.setContent {
+            YuySshTheme(themeMode = ThemeMode.DARK) {
+                got = terminalImeExtraPadding(imeBottomPx = 676, navBottomPx = 96, windowHeightPx = 1280)
+            }
+        }
+        rule.waitForIdle()
+        assertTrue("normal IME inset must still reserve space, got ${got?.value}", got != null && got!!.value > 0f)
+    }
 }

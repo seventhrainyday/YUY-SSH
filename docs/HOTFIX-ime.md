@@ -61,3 +61,35 @@
 - logcat：`InputMethodManager: showSoftInput() view=org.connectbot.terminal.ImeInputView ... 0,0-2,2 ... reason=SHOW_SOFT_INPUT_BY_INSETS_API`；uiautomator 里 Trime `inputArea` bounds 高度 0，且 `com.yuy.ssh` 的窗口子树全部 `Skipping invisible child ... visible=false`（所以画面空白）；
 - 结论：无 crash；空白发生在 Trime 作为默认输入法、终端请求软键盘之后。根因未定（Trime 自身窗口高度 0 / 其窗口 inset 交互导致 Compose 窗口子树不可见）。切回 LatinIME + force-stop 重启即恢复。
 - 下一步排查方向：在 `TerminalScreen` 去掉 `WindowInsets.ime` 手动 padding 试验；或分别在 hosts 页/设置页用 Trime 弹键盘（无 Terminal）复现，判断是 Trime 窗口问题还是 terminal ImeInputView 交互。
+
+## 1.7.2 修复：Trime 空白（根因已定位并修复）
+
+### 排查（两条线，先做便宜那条）
+1. **hosts 页搜索框用 Trime 弹键盘（不经过 Terminal）**：页面**不空白**（`hotfix-1.7.2-hosts-trime-notblank.png`，主机列表照常显示）。
+   → 不是「Trime 窗口 vs App 的 insets/edge-to-edge」的全局问题。
+2. 于是查 Terminal 的 ImeInputView 链路（临时在 TerminalScreen/Terminal 打 `YuyIme` log）：
+   - `rootH=1280` 始终不变 → 没有 adjustResize 二次缩放（`enableEdgeToEdge()` → decorFitsSystemWindows=false，窗口不缩）。
+   - **Trime 未做首次 setup 时**上报 `WindowInsets.ime` = **1232 px**（frame `[0,48][720,1280]`，即整个窗口）→
+     `imeExtra = min(ime − nav, screenHeightDp − 240dp) = 328dp` → 终端可用高只剩 38px → **rows=1** → 空白（`hotfix-1.7.2-trime-blank-before.png`）。
+   - Trime 正常（已 setup）后上报 **676 px**（frame `[0,604][720,1280]`）→ 但单行 KeyboardBar 仍加
+     `navigationBarsPadding()`（IME 显示时 navigationBars inset 仍是 48dp）→ 终端只剩 2 行（`47 2`）。
+   - 归因：**(a) 离谱 IME inset 没被过滤** + **(b) 键盘栏在 IME 打开时多扣一次导航栏**；与 adjustResize 双算无关。
+
+### 修复
+- `terminalImeExtraPadding(imeBottomPx, navBottomPx, windowHeightPx = 0)`：
+  `imeBottomPx <= 0` 返回 0；`imeBottomPx > windowHeightPx * 3/5`（超过窗口 60%）视为无效 inset 返回 0
+  （Trime 未 setup 的 1232 = 96%；正常 Trime 676 = 53%、LatinIME 542 = 42% 都在阈值内）。`windowHeightPx` 传 `rootView.height`。
+- KeyboardBar 单行模式：`imeExtra > 0`（IME 打开）时不加 `navigationBarsPadding()` —— IME padding 已把我们顶到键盘上方，再扣一次导航栏就白丢 48dp。
+- 保留 `maxImeExtra = screenHeightDp − 240dp` 的兜底 clamp。
+
+### 复验（Redroid 13 x86_64，debug build 1.7.2）
+- Trime 未 setup（ime=1232）→ 终端**不再空白**：MOTD + 提示符完整、22 行（`hotfix-1.7.2-trime-unsetup-notblank.png`）。
+- Trime 已 setup（ime=676）→ 终端 **5 行**（修前 2 行），提示符 + KeyboardBar 完整；Trime 键盘打 `ls` → commit `ls`（服务端 `RECV b'ls'`）→ Enter → `ran: ls` + 新提示符（`hotfix-1.7.2-trime-terminal-input.png`）。
+- LatinIME（ime=542）→ 终端 **10 行**（修前 7 行）；`ls` → `ran: ls`（`hotfix-1.7.2-latinime-terminal-input.png`）。
+- 服务端佐证（yuy_test_sshd.py）：`WINDOW_CHANGE 47 5`（Trime） / `47 10`（LatinIME）；`RECV b'ls'` + `b'\r'`。
+- 单测：**155 / 0 failed**；新增 `TerminalImeInsetTest.whole_window_ime_inset_is_ignored` / `normal_ime_inset_reserves_space`。
+
+### 附带发现（Trime 自身，非本 App 问题）
+- Trime 3.3.13 首次安装后必须走它的 Setup 向导；**若没在「Keyboard Style → Themes」选过主题，键盘窗口是 720×1232 的空白窗（inset=1232）**，选「标准」后键盘正常（高 584px，inset 676）。
+- Trime 键盘在本模拟器偶发渲染失败：logcat `GraphicBufferAllocator: Failed to allocate (4 x 4) … Unknown error -3`（与 App 无关）。
+- 该模拟器上 Trime 的键盘高度（338dp）本就比 LatinIME（271dp）高，所以终端行数天然更少（5 行 vs 10 行）。
