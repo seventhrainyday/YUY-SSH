@@ -60,3 +60,15 @@
 5. 头像渐变色：`HostStyle.avatarKey` 分组取组名、未分组取主机名 → `avatarGradient(key)` 稳定双色，同组同色、单机按名哈希。
 6. 排序/筛选 chips 改 `FilterPill`：未选中 = 玻璃底 + 深色下 0.34 / 浅色 0.85 描边 + `onSurface` 文字；选中 = `primaryContainer` + `onPrimaryContainer`。
 截图：`r2-hosts-{26fresh,liquid,sakura,deepsea,plain}.png`、`r2-appearance-{light,dark}.png`、`r2-tools-{plain,dark}.png`、`r2-settings-{plain,dark}.png`。
+
+## 第三轮审查修复（v1.6.7）
+1. 全局底部 inset：`NavHost` 在悬浮底栏可见时统一额外留 72dp（主机列表 196dp 含 FAB），设置页滚到底「关于/版本」完整可见（`r3-settings-bottom.png`）。
+2. 头像渐变：`avatarKey(groupName, host, id)`（分组取组名、未分组取 `host#id`）+ FNV-1a 加雪崩混合，`avatarGradient` 第二色 `(i+3+(i%2))`；`HostStyleAvatarTest` 断言 6 台不同主机 ≥4 种渐变且稳定。
+3. 终端页玻璃化：顶栏/标签栏/键盘栏按键改玻璃胶囊（玻璃底+描边+primaryContainer 选中）；根背景透明透出壁纸；`Terminal(backgroundColor = Transparent)`；`AppSettings.terminalBgOpaque/terminalBgAlpha`，`SessionManager.applyTerminalBgOpacity()` 把 alpha 应用到 defaultBackground；终端菜单新增「终端背景不透明：开/关」「背景透明度…」（滑杆 0.35–1.0）。
+4. 终端主题选择器弹窗加 `heightIn(max = 400dp)`，修复「确认保存」按钮被挤出屏幕。
+5. 截图：`r3-terminal-glass.png`（IME 弹出，输入行+键盘栏完整可见）、`r3-theme-{midnight,dracula,light}.png`（同内容三主题）、`r3-settings-bottom.png`。
+
+## 仍未完成
+- 设置页按分组玻璃卡片化（当前为玻璃底行列表）
+- 弹窗/底部抽屉/长按菜单玻璃截图、「降低透明度」「关闭玻璃效果」开关截图
+- 列表滚动帧率实测、API 26–30 无模糊降级截图

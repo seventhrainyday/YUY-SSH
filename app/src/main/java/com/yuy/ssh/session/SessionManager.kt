@@ -1,5 +1,6 @@
 package com.yuy.ssh.session
 
+import androidx.compose.ui.graphics.toArgb
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.graphics.Color
@@ -174,6 +175,15 @@ class SessionManager @Inject constructor(
             onResize = { dims -> ref.get()?.let { scheduleResize(it, dims.columns, dims.rows) } },
         )
         emulator.setCursorOverride(appSettings.terminalCursorStyle.value, appSettings.terminalCursorBlink.value)
+        runCatching {
+            val alpha = appSettings.effectiveTerminalBgAlpha()
+            val bg = if (alpha >= 0.999f) theme.background else theme.background.copy(alpha = alpha)
+            emulator.applyColorScheme(
+                com.yuy.ssh.ui.theme.TerminalThemes.ansiArgb(theme),
+                theme.foreground.toArgb(),
+                bg.toArgb(),
+            )
+        }
         val session = LiveSession(id = id, connectionId = connectionId, emulator = emulator, seq = seq)
         ref.set(session)
         synchronized(lock) { live[id] = session }
@@ -246,9 +256,23 @@ class SessionManager @Inject constructor(
 
     /** Apply a terminal theme to EVERY live session (not just the active tab). */
     fun applyTerminalTheme(themeId: String) {
-        val theme = com.yuy.ssh.ui.theme.TerminalThemes.byId(themeId)
+        applySchemeToAll(com.yuy.ssh.ui.theme.TerminalThemes.byId(themeId))
+    }
+
+    /** Applies theme + current background translucency to every live session. */
+    private fun applySchemeToAll(theme: com.yuy.ssh.ui.theme.TerminalTheme) {
+        val alpha = appSettings.effectiveTerminalBgAlpha()
+        val bg = if (alpha >= 0.999f) theme.background else theme.background.copy(alpha = alpha)
+        val ansi = com.yuy.ssh.ui.theme.TerminalThemes.ansiArgb(theme)
+        val fg = theme.foreground.toArgb()
+        val bgArgb = bg.toArgb()
         val list = synchronized(lock) { live.values.toList() }
-        for (s in list) runCatching { com.yuy.ssh.ui.theme.TerminalThemes.applyTo(s.emulator, theme) }
+        for (s in list) runCatching { s.emulator.applyColorScheme(ansi, fg, bgArgb) }
+    }
+
+    /** Re-applies the current terminal theme with the current background opacity. */
+    fun applyTerminalBgOpacity() {
+        applySchemeToAll(com.yuy.ssh.ui.theme.TerminalThemes.byId(appSettings.terminalThemeId.value))
     }
 
     /** 5C: apply cursor shape/blink preference to every live session. */

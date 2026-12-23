@@ -23,13 +23,18 @@ object HostStyle {
         if (key.isEmpty()) return avatarPalette[0]
         var h = 0x811C9DC5.toInt()
         for (ch in key) h = (h xor ch.code) * 0x01000193
+        // final avalanche mix (FNV-1a alone clusters short similar names)
+        h = h xor (h ushr 16)
+        h *= 0x7FEB352D
+        h = h xor (h ushr 15)
         return avatarPalette[Math.floorMod(h, avatarPalette.size)]
     }
 
     /** Squircle gradient (two stops) for the avatar badge, stable per key. */
     fun avatarGradient(key: String): List<Color> {
         val base = avatarColor(key)
-        val second = avatarPalette[(avatarPalette.indexOf(base) + 3) % avatarPalette.size]
+        val i = avatarPalette.indexOf(base)
+        val second = avatarPalette[(i + 3 + (i % 2)) % avatarPalette.size]
         return listOf(base, second)
     }
 
@@ -38,8 +43,8 @@ object HostStyle {
      * group name when the host belongs to a group (same group = same colour),
      * otherwise the host itself so ungrouped hosts still differ.
      */
-    fun avatarKey(groupName: String?, host: String): String =
-        groupName?.takeIf { it.isNotBlank() } ?: host.ifBlank { "?" }
+    fun avatarKey(groupName: String?, host: String, id: Long = 0L): String =
+        groupName?.takeIf { it.isNotBlank() } ?: (host.ifBlank { "?" } + "#" + id)
 
     fun initialOf(name: String): String =
         name.trim().takeIf { it.isNotEmpty() }?.substring(0, 1)?.uppercase() ?: "?"

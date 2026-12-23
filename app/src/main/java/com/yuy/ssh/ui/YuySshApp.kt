@@ -122,7 +122,8 @@ fun YuySshApp() {
         NavHost(
             navController = navController,
             startDestination = Dest.Hosts.route,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(innerPadding)
+                .padding(bottom = if (showBottomBar) 72.dp else 0.dp),
         ) {
             composable(Dest.Hosts.route) {
                 ConnectionsScreen(

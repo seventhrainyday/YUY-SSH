@@ -29,6 +29,16 @@ class TerminalViewModel @Inject constructor(
 
     val terminalThemeId = appSettings.terminalThemeId
     val terminalFontId = appSettings.terminalFontId
+    val terminalBgOpaque = appSettings.terminalBgOpaque
+    val terminalBgAlpha = appSettings.terminalBgAlpha
+    fun toggleTerminalBgOpaque() {
+        appSettings.setTerminalBgOpaque(!appSettings.terminalBgOpaque.value)
+        sessions.applyTerminalBgOpacity()
+    }
+    fun setTerminalBgAlpha(v: Float) {
+        appSettings.setTerminalBgAlpha(v)
+        sessions.applyTerminalBgOpacity()
+    }
     val terminalCursorStyle = appSettings.terminalCursorStyle
     val terminalCursorBlink = appSettings.terminalCursorBlink
     val terminalImportedFontPath = appSettings.terminalImportedFontPath

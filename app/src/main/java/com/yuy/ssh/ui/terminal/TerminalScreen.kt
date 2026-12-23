@@ -1,5 +1,9 @@
 package com.yuy.ssh.ui.terminal
 
+import androidx.compose.material3.Slider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -99,6 +103,12 @@ fun TerminalScreen(
     val terminalThemeId by viewModel.terminalThemeId.collectAsStateWithLifecycle()
     val terminalFontId by viewModel.terminalFontId.collectAsStateWithLifecycle()
     val cursorStyle by viewModel.terminalCursorStyle.collectAsStateWithLifecycle()
+    val bgOpaque by viewModel.terminalBgOpaque.collectAsStateWithLifecycle()
+    val bgAlpha by viewModel.terminalBgAlpha.collectAsStateWithLifecycle()
+    var showOpacity by remember { mutableStateOf(false) }
+    val glassOnTerm = com.yuy.ssh.ui.glass.LocalGlassEnabled.current
+    val termDark = com.yuy.ssh.ui.glass.LocalDarkScheme.current
+    val termShape = RoundedCornerShape(26.dp)
     val cursorBlink by viewModel.terminalCursorBlink.collectAsStateWithLifecycle()
     val terminalImportedFont by viewModel.terminalImportedFontPath.collectAsStateWithLifecycle()
     val ctxForFont = LocalContext.current
@@ -138,12 +148,20 @@ fun TerminalScreen(
     val imeExtra = terminalImeExtraPadding(imeBottomPx, navBottomPx)
 
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        modifier = Modifier.fillMaxSize()
+            .background(if (glassOnTerm) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(bottom = imeExtra),
     ) {
         if (chromeVisible) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                    .then(
+                        if (glassOnTerm) Modifier.clip(termShape)
+                            .background(com.yuy.ssh.ui.glass.Glass.surfaceTint(termDark, false))
+                            .border(1.dp, com.yuy.ssh.ui.glass.Glass.borderBrush(termDark), termShape)
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                        else Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
@@ -183,6 +201,14 @@ fun TerminalScreen(
                         DropdownMenuItem(
                             text = { Text("光标闪烁：" + if (cursorBlink) "开" else "关") },
                             onClick = { showMenu = false; viewModel.toggleCursorBlink() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("终端背景不透明：" + if (bgOpaque) "开" else "关") },
+                            onClick = { showMenu = false; viewModel.toggleTerminalBgOpaque() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("背景透明度…") },
+                            onClick = { showMenu = false; showOpacity = true },
                         )
                         DropdownMenuItem(
                             text = { Text(if (keepScreenOn) "关闭屏幕常亮" else "保持屏幕常亮") },
@@ -281,7 +307,7 @@ fun TerminalScreen(
                 terminalEmulator = emulator,
                 typeface = termTypeface,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                backgroundColor = termTheme.background,
+                backgroundColor = if (glassOnTerm) Color.Transparent else termTheme.background,
                 foregroundColor = termTheme.foreground,
                 initialFontSize = terminalFontSp.sp,
                 minFontSize = (terminalFontSp - 4f).coerceAtLeast(6f).sp,
@@ -370,6 +396,23 @@ fun TerminalScreen(
         TerminalSearchDialog(bridge = searchBridge, onDismiss = { showSearch = false })
     }
 
+    if (showOpacity) {
+        AlertDialog(
+            onDismissRequest = { showOpacity = false },
+            title = { Text("终端背景透明度") },
+            text = {
+                Column {
+                    Text("当前 %.0f%%（越低越透出壁纸渐变）".format(bgAlpha * 100))
+                    Slider(
+                        value = bgAlpha,
+                        onValueChange = { viewModel.setTerminalBgAlpha(it) },
+                        valueRange = 0.35f..1f,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showOpacity = false }) { Text("完成") } },
+        )
+    }
     if (showThemeDialog) {
         val previewState = remember { mutableStateOf(terminalThemeId) }
         TerminalThemePickerDialog(
@@ -539,6 +582,8 @@ private fun SessionTabs(
                 onClick = { onSelect(s.id) },
                 shape = MaterialTheme.shapes.small,
                 color = if (active) MaterialTheme.colorScheme.primaryContainer
+                else if (com.yuy.ssh.ui.glass.LocalGlassEnabled.current)
+                    com.yuy.ssh.ui.glass.Glass.surfaceTint(com.yuy.ssh.ui.glass.LocalDarkScheme.current, false)
                 else MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
@@ -676,23 +721,25 @@ private fun KeyboardBar(
 @Composable
 private fun KeyButton(label: String, active: Boolean, haptics: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    FilledTonalButton(
-        onClick = {
-            if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-            onClick()
-        },
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-        modifier = Modifier.height(40.dp),
-        colors = if (active) {
-            ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        } else {
-            ButtonDefaults.filledTonalButtonColors()
-        },
+    val cs = MaterialTheme.colorScheme
+    val dark = com.yuy.ssh.ui.glass.LocalDarkScheme.current
+    val glass = com.yuy.ssh.ui.glass.LocalGlassEnabled.current
+    val pill = RoundedCornerShape(percent = 50)
+    val bg = if (active) cs.primaryContainer
+    else if (glass) com.yuy.ssh.ui.glass.Glass.surfaceTint(dark, false)
+    else cs.surfaceVariant
+    val fg = if (active) cs.onPrimaryContainer else cs.onSurface
+    val borderColor = if (active) cs.primary.copy(alpha = 0.6f) else Color.White.copy(alpha = if (dark) 0.30f else 0.85f)
+    Box(
+        modifier = Modifier.height(40.dp).clip(pill).background(bg).border(1.dp, borderColor, pill)
+            .clickable {
+                if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                onClick()
+            }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
     }
 }
 

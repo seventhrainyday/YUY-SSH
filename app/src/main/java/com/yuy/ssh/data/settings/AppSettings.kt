@@ -69,6 +69,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putBoolean(K_TERM_BLINK, v).apply()
     }
 
+    // ---- 5B/5C: terminal background translucency ----
+    private val _terminalBgOpaque = MutableStateFlow(prefs.getBoolean(K_TERM_BG_OPAQUE, true))
+    val terminalBgOpaque: StateFlow<Boolean> = _terminalBgOpaque.asStateFlow()
+    fun setTerminalBgOpaque(v: Boolean) {
+        _terminalBgOpaque.value = v
+        prefs.edit().putBoolean(K_TERM_BG_OPAQUE, v).apply()
+    }
+
+    private val _terminalBgAlpha = MutableStateFlow(prefs.getFloat(K_TERM_BG_ALPHA, 0.86f))
+    val terminalBgAlpha: StateFlow<Float> = _terminalBgAlpha.asStateFlow()
+    fun setTerminalBgAlpha(v: Float) {
+        val a = v.coerceIn(0.35f, 1f)
+        _terminalBgAlpha.value = a
+        prefs.edit().putFloat(K_TERM_BG_ALPHA, a).apply()
+    }
+
+    /** Effective alpha for the terminal default background (1 = opaque). */
+    fun effectiveTerminalBgAlpha(): Float = if (_terminalBgOpaque.value) 1f else _terminalBgAlpha.value
+
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean(K_KEEP_ON, false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
     fun setKeepScreenOn(v: Boolean) {
@@ -229,5 +248,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val K_TERM_FONT_PATH = "terminal_font_path"
         const val K_TERM_CURSOR = "terminal_cursor_style"
         const val K_TERM_BLINK = "terminal_cursor_blink"
+        const val K_TERM_BG_OPAQUE = "terminal_bg_opaque"
+        const val K_TERM_BG_ALPHA = "terminal_bg_alpha"
     }
 }
