@@ -115,6 +115,7 @@ fun ConnectionsScreen(
     onOpenSftp: (Long) -> Unit = {},
     onOpenForwards: (Long) -> Unit = {},
     onOpenDetail: (Long) -> Unit = {},
+    onPaletteAction: (String) -> Unit = {},
     viewModel: ConnectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -158,7 +159,7 @@ fun ConnectionsScreen(
     if (wide) {
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f)) {
-                HostsContent(state = state, message = message, actions = actions)
+                HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction)
             }
             Box(modifier = Modifier.weight(1f)) {
                 val cw = state.connections.firstOrNull { it.connection.id == detailId }
@@ -183,7 +184,7 @@ fun ConnectionsScreen(
             }
         }
     } else {
-        HostsContent(state = state, message = message, actions = actions)
+        HostsContent(state = state, message = message, actions = actions, onPaletteAction = onPaletteAction)
     }
 
     pendingDelete?.let { cw ->
@@ -253,6 +254,7 @@ fun HostsContent(
     state: ConnectionsUiState,
     message: String? = null,
     actions: HostsActions = HostsActions(),
+    onPaletteAction: (String) -> Unit = {},
 ) {
     val now = remember { System.currentTimeMillis() }
     val rows = remember(state.connections, state.groups, state.collapsedGroups) { buildRows(state) }
@@ -299,6 +301,33 @@ fun HostsContent(
                 ),
             )
 
+            // 5D command palette: tool actions matching the query (hosts already filtered below)
+            if (state.query.isNotBlank()) {
+                val actions = listOf(
+                    "新建连接" to "add", "命令片段" to "snippets", "端口转发" to "forwards",
+                    "密钥库" to "identities", "已知主机" to "known-hosts", "代理" to "proxies",
+                    "二维码导入" to "qr-import", "扫码导入" to "qr-scan", "外观" to "appearance",
+                )
+                val q = state.query.trim()
+                val matched = actions.filter { it.first.contains(q, ignoreCase = true) || it.second.contains(q, ignoreCase = true) }
+                if (matched.isNotEmpty()) {
+                    com.yuy.ssh.ui.glass.GlassCard(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            matched.forEach { (label, key) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable { onPaletteAction(key) }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("⚡ " + label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -127,6 +127,19 @@ fun YuySshApp() {
         ) {
             composable(Dest.Hosts.route) {
                 ConnectionsScreen(
+                    onPaletteAction = { key ->
+                        when (key) {
+                            "add" -> navController.navigate("edit")
+                            "snippets" -> navController.navigate("snippets")
+                            "forwards" -> navController.navigate("pick-forward-connection")
+                            "identities" -> navController.navigate("identities")
+                            "known-hosts" -> navController.navigate("known-hosts")
+                            "proxies" -> navController.navigate("proxies")
+                            "qr-import" -> navController.navigate("qr-import")
+                            "qr-scan" -> navController.navigate("qr-scan")
+                            "appearance" -> navController.navigate("appearance")
+                        }
+                    },
                     onAdd = { navController.navigate("edit") },
                     onEdit = { id -> navController.navigate("edit?connectionId=$id") },
                     onOpen = { id -> navController.navigate("terminal?connectionId=$id") },
