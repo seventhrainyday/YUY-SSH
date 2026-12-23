@@ -18,3 +18,4 @@
 ## 1.7.0 release 构建与冒烟（Redroid Android 13 x86_64，模拟器非真机）
 - `assembleRelease`（R8 + shrinkResources）成功，ABI 分包：arm64 9.81 MB / armeabi-v7a 8.96 MB / x86 8.91 MB / x86_64 9.55 MB / universal 18.76 MB（R8 前 arm64 21.4 MB）。
 - 卸载 debug 后安装 `app-x86_64-release.apk` 启动成功，主机页空态正常渲染（未见 R8 反射导致的崩溃）；**连接/终端/SFTP/备份导入的 release 全流程冒烟与真机未做**。
+- （1.7.4 已补：release x86_64 冒烟通过 —— 新建主机/TOFU/终端 `ls`/SFTP 列表/备份导出+导入，详见 `docs/DEVICE-ACCEPTANCE.md` §10。）

@@ -49,10 +49,11 @@
   real-OpenSSH 在 22022、socks5 在 11080（adb reverse 已配）——重启模拟器后需重配。
 
 ## 下一步（按顺序）
-1. **桌面小部件（Glance）**：`androidx.glance:glance-appwidget`，显示最近/收藏主机（名称+在线状态），点击直达终端（复用 `PendingNav.openTerminalId`）；manifest 注册 appwidget receiver + xml provider 配置；README/docs 同步。
-2. ~~release 包完整冒烟~~（1.7.4 已做，见 DEVICE-ACCEPTANCE §10）：空态/新建主机/TOFU/终端 ls/SFTP 列表/备份导出+导入 均通过；Glance provider 在 R8 后保留；未测 release 下小部件 pin、二维码、端口转发。
-3. **真机验收矩阵**（需用户真机，无真机则维持「未验证」）：多款中文输入法（搜狗/百度/讯飞/Gboard ≥2）、二维码摄像头扫码、Debian/Alpine/NAT 非标端口/IPv6-only/跳板/代理；按 `docs/DEVICE-ACCEPTANCE.md` 执行并回填结果。
-4. 已知限制清理：README / `docs/PHASE5D-daily-features.md` 里「未验证」项随验证结果更新；大屏分屏、动态快捷方式需真机实测。
+1. ~~桌面小部件（Glance）~~ — 1.7.4 已做（`e98c95a`），Redroid 实测见 DEVICE-ACCEPTANCE §9。
+2. ~~release 包完整冒烟~~ — 1.7.4 已做（DEVICE-ACCEPTANCE §10）：空态/新建主机/TOFU/终端 ls/SFTP 列表/备份导出+导入 均通过；Glance provider 在 R8 后保留。
+3. ~~GitHub release~~ — **v1.7.4 已发布（Latest）**，5 ABI APK + notes。
+4. **真机验收矩阵**（**只剩需物理真机/用户**，无真机则维持「未验证」）：多款中文输入法、二维码摄像头扫码、Alpine/IPv6-only/HTTP 代理、大屏分屏、动态快捷方式、release 下小部件 pin。
+5. 已知限制清理：已更新 README / PHASE5D 的过时表述（多输入法已测情况、5D 完成）。
 
 ## 约定与规范（用户要求）
 - 中文回复；每段独立提交、附测试数/截图/已知限制；**不许用单测冒充真机可用**；文档不得与实现不一致。
