@@ -36,6 +36,9 @@ fun canUseBiometric(activity: FragmentActivity): Boolean {
 
 fun promptBiometric(
     activity: FragmentActivity,
+    title: String = "解锁 YUY-SSH",
+    subtitle: String = "使用指纹解锁",
+    negative: String = "使用 PIN",
     onSuccess: () -> Unit,
     onError: (String) -> Unit,
 ) {
@@ -54,9 +57,9 @@ fun promptBiometric(
         },
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("解锁 YUY-SSH")
-        .setSubtitle("使用指纹解锁")
-        .setNegativeButtonText("使用 PIN")
+        .setTitle(title)
+        .setSubtitle(subtitle)
+        .setNegativeButtonText(negative)
         .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
         .build()
     prompt.authenticate(info)

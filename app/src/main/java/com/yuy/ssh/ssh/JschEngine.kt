@@ -386,7 +386,14 @@ class JschEngine {
             is SshAuth.Password -> session.setPassword(auth.password)
             is SshAuth.PrivateKey -> {
                 val pass = auth.passphrase?.takeIf { it.isNotEmpty() }?.toByteArray()
-                jsch.addIdentity("yuy-ssh-id-${auth.pem.hashCode()}", auth.pem.toByteArray(), null, pass)
+                // 6B: 证书认证 — pub 参数传 OpenSSH 证书行时 JSch 走证书身份（UserAuthPublicKey 上送证书 blob）
+                val cert = auth.cert?.takeIf { it.isNotBlank() }
+                jsch.addIdentity(
+                    "yuy-ssh-id-${auth.pem.hashCode()}-${cert?.hashCode() ?: 0}",
+                    auth.pem.toByteArray(),
+                    cert?.toByteArray(),
+                    pass,
+                )
             }
             is SshAuth.KeyboardInteractive -> {
                 session.userInfo = InteractiveUserInfo(auth.password)

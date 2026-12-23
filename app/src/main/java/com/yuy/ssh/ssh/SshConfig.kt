@@ -3,7 +3,15 @@ package com.yuy.ssh.ssh
 /** Authentication method for an SSH connection. */
 sealed interface SshAuth {
     data class Password(val password: String) : SshAuth
-    data class PrivateKey(val pem: String, val passphrase: String? = null) : SshAuth
+    /**
+     * [cert] = OpenSSH 证书行（`ssh-*-cert-v01@openssh.com AAA...`）。非空时 JSch 以证书身份
+     * 上送（mwiede/jsch 2.28+ 的 OpenSshCertificateAwareIdentityFile），而不是只送裸公钥。
+     */
+    data class PrivateKey(
+        val pem: String,
+        val passphrase: String? = null,
+        val cert: String? = null,
+    ) : SshAuth
     data class KeyboardInteractive(val password: String?) : SshAuth
     data object None : SshAuth
 }

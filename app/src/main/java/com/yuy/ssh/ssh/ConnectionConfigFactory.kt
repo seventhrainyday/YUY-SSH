@@ -59,9 +59,14 @@ class ConnectionConfigFactory @Inject constructor(
                     k?.passphraseAlias?.let { secretsStore.get(it) })
             }
             AuthMethod.CERT -> {
-                val k = a.certId?.let { authDao.getCertificate(it) }?.keyId?.let { identityDao.getById(it) }
-                SshAuth.PrivateKey(k?.secretAlias?.let { secretsStore.get(it) } ?: "",
-                    k?.passphraseAlias?.let { secretsStore.get(it) })
+                // 6B: 真证书认证 — 私钥 + 证书行一起交给 JSch（不再只送私钥对应的裸公钥）
+                val cert = a.certId?.let { authDao.getCertificate(it) }
+                val k = cert?.keyId?.let { identityDao.getById(it) }
+                SshAuth.PrivateKey(
+                    pem = k?.secretAlias?.let { secretsStore.get(it) } ?: "",
+                    passphrase = k?.passphraseAlias?.let { secretsStore.get(it) },
+                    cert = cert?.certPublicKey,
+                )
             }
         }
     }

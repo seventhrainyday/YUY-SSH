@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -36,6 +39,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,6 +66,8 @@ import com.yuy.ssh.lock.AppLockManager
 import com.yuy.ssh.ssh.IdentityKeys
 import com.yuy.ssh.ssh.KeyGen
 import com.yuy.ssh.ssh.SshCert
+import com.yuy.ssh.ui.connections.QrCode
+import com.yuy.ssh.ui.lock.SensitiveGateDialog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -276,6 +283,7 @@ fun AuthCenterScreen(
     var showPasswordNew by remember { mutableStateOf(false) }
     var revealFor by remember { mutableStateOf<PasswordEntryEntity?>(null) }
     var exportKeyFor by remember { mutableStateOf<IdentityEntity?>(null) }
+    var pubkeyQrFor by remember { mutableStateOf<IdentityEntity?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -305,6 +313,7 @@ fun AuthCenterScreen(
                         runCatching { ctx.startActivity(Intent.createChooser(i, "分享公钥")) }
                     },
                     onExportPrivate = { exportKeyFor = it },
+                    onShowQr = { pubkeyQrFor = it },
                     onDelete = { viewModel.deleteKey(it) }, onOpenManager = onOpenIdentities)
                 2 -> CertTab(certs = certs, keys = keys, onDelete = { viewModel.deleteCertificate(it) })
                 3 -> PasswordTab(passwords = passwords, onDelete = { viewModel.deletePassword(it) },
@@ -387,6 +396,9 @@ fun AuthCenterScreen(
     exportKeyFor?.let { k ->
         ExportPrivateKeyDialog(key = k, viewModel = viewModel, onDismiss = { exportKeyFor = null })
     }
+    pubkeyQrFor?.let { k ->
+        PubkeyQrDialog(key = k, onDismiss = { pubkeyQrFor = null })
+    }
     message?.let { msg ->
         AlertDialog(onDismissRequest = { viewModel.clearMessage() }, title = { Text("提示") },
             text = { Text(msg) }, confirmButton = { TextButton(onClick = { viewModel.clearMessage() }) { Text("好") } })
@@ -456,6 +468,7 @@ private fun KeyTab(
     onCopy: (IdentityEntity) -> Unit,
     onShare: (IdentityEntity) -> Unit,
     onExportPrivate: (IdentityEntity) -> Unit,
+    onShowQr: (IdentityEntity) -> Unit,
     onDelete: (IdentityEntity) -> Unit,
     onOpenManager: (() -> Unit)?,
 ) {
@@ -474,6 +487,7 @@ private fun KeyTab(
                             Text("导出私钥…", style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    IconButton(onClick = { onShowQr(k) }) { Icon(Icons.Filled.QrCode2, contentDescription = "公钥二维码") }
                     IconButton(onClick = { onCopy(k) }) { Icon(Icons.Filled.ContentCopy, contentDescription = "复制公钥") }
                     IconButton(onClick = { onShare(k) }) { Icon(Icons.Filled.Share, contentDescription = "分享公钥") }
                     IconButton(onClick = { onDelete(k) }) { Icon(Icons.Filled.Delete, contentDescription = "删除密钥") }
@@ -691,16 +705,23 @@ private fun AddPasswordDialog(onDismiss: () -> Unit, onAdd: (String, String, Str
     )
 }
 
-/** 私钥导出：应用锁 PIN 验证 + 强警告，才显示明文（默认永不显示）。 */
+/** 私钥导出：先过 SensitiveGateDialog（指纹 / PIN，二者都无则拒绝），再强警告确认，才显示明文。 */
 @Composable
 private fun ExportPrivateKeyDialog(key: IdentityEntity, viewModel: AuthCenterViewModel, onDismiss: () -> Unit) {
-    val lock = viewModel.appLock
-    val needPin = lock.isEnabled() && lock.hasPin()
-    var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var verified by remember { mutableStateOf(false) }
+    var confirmed by remember { mutableStateOf(false) }
     var pem by remember { mutableStateOf<String?>(null) }
-    var confirmed by remember { mutableStateOf(!needPin) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (!verified) {
+        SensitiveGateDialog(
+            title = "导出私钥「${key.name}」",
+            subtitle = "需要指纹或应用锁 PIN 验证后才能导出私钥",
+            lock = viewModel.appLock,
+            onDismiss = onDismiss,
+            onVerified = { verified = true },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("导出私钥「${key.name}」") },
@@ -708,12 +729,8 @@ private fun ExportPrivateKeyDialog(key: IdentityEntity, viewModel: AuthCenterVie
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when {
                     pem != null -> Text(pem!!, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                    !confirmed -> {
-                        Text("警告：私钥一旦泄露，任何拿到它的人都能登录使用该密钥的所有主机。" +
-                            "请只导出到可信位置，用完即删。", color = MaterialTheme.colorScheme.error)
-                        OutlinedTextField(value = pin, onValueChange = { pin = it }, label = { Text("应用锁 PIN") }, singleLine = true)
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
+                    !confirmed -> Text("警告：私钥一旦泄露，任何拿到它的人都能登录使用该密钥的所有主机。" +
+                        "请只导出到可信位置，用完即删。", color = MaterialTheme.colorScheme.error)
                     else -> Text("警告：私钥一旦泄露，任何拿到它的人都能登录使用该密钥的所有主机。" +
                         "请只导出到可信位置，用完即删。点「我了解，显示私钥」继续。", color = MaterialTheme.colorScheme.error)
                 }
@@ -722,11 +739,7 @@ private fun ExportPrivateKeyDialog(key: IdentityEntity, viewModel: AuthCenterVie
         confirmButton = {
             when {
                 pem != null -> TextButton(onClick = onDismiss) { Text("关闭") }
-                !confirmed -> TextButton(onClick = {
-                    if (lock.verifyPin(pin)) {
-                        confirmed = true
-                    } else error = "PIN 不正确"
-                }) { Text("验证") }
+                !confirmed -> TextButton(onClick = { confirmed = true }) { Text("我了解") }
                 else -> TextButton(onClick = {
                     scope.launch { pem = viewModel.exportPrivateKey(key) ?: "（读取失败）" }
                 }) { Text("我了解，显示私钥") }
@@ -736,44 +749,69 @@ private fun ExportPrivateKeyDialog(key: IdentityEntity, viewModel: AuthCenterVie
     )
 }
 
-/** 查看密码须验证：启用应用锁 → 输 PIN；未启用 → 强提示。 */
+/** 查看密码：必须过 SensitiveGateDialog（指纹 / PIN；未启用应用锁也不能绕过）。 */
 @Composable
 private fun RevealPasswordDialog(entry: PasswordEntryEntity, viewModel: AuthCenterViewModel, onDismiss: () -> Unit) {
-    val lock = viewModel.appLock
-    val needPin = lock.isEnabled() && lock.hasPin()
-    var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var verified by remember { mutableStateOf(false) }
     var revealed by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (!verified) {
+        SensitiveGateDialog(
+            title = "查看密码「${entry.name}」",
+            subtitle = "需要指纹或应用锁 PIN 验证后才能查看密码",
+            lock = viewModel.appLock,
+            onDismiss = onDismiss,
+            onVerified = { verified = true },
+        )
+        return
+    }
+    LaunchedEffect(entry.id) {
+        if (revealed == null) revealed = viewModel.revealPassword(entry) ?: "（读取失败）"
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("查看密码「${entry.name}」") },
+        title = { Text("密码「${entry.name}」") },
         text = {
             Column {
-                when {
-                    revealed != null -> Text(revealed!!, fontFamily = FontFamily.Monospace)
-                    needPin -> {
-                        Text("需要应用锁 PIN 验证", style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(value = pin, onValueChange = { pin = it }, label = { Text("PIN") }, singleLine = true)
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                    else -> Text("应用锁未启用：为保护密码，建议先在 设置 → 安全 里启用应用锁与指纹。点「显示」继续。")
+                Text("用户名：${entry.username.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Text(revealed ?: "读取中…", fontFamily = FontFamily.Monospace)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+/** 6B：密钥公钥二维码导出（只含公钥，不含私钥/口令）。 */
+@Composable
+private fun PubkeyQrDialog(key: IdentityEntity, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val text = key.publicKey.trim()
+    val bitmap = remember(text) { QrCode.bitmap(text) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("公钥二维码 · ${key.name}") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (bitmap != null) {
+                    Image(bitmap = bitmap.asImageBitmap(), contentDescription = "公钥二维码", modifier = Modifier.size(220.dp))
+                } else {
+                    Text("二维码生成失败，可使用下方文本。", style = MaterialTheme.typography.bodySmall)
                 }
+                Text("仅含公钥（可贴到服务器的 authorized_keys），不含私钥或口令。",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(key.fingerprint, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, maxLines = 4)
             }
         },
         confirmButton = {
-            if (revealed == null) {
-                TextButton(onClick = {
-                    if (needPin) {
-                        if (lock.verifyPin(pin)) {
-                            scope.launch { revealed = viewModel.revealPassword(entry) ?: "（读取失败）" }
-                        } else error = "PIN 不正确"
-                    } else {
-                        scope.launch { revealed = viewModel.revealPassword(entry) ?: "（读取失败）" }
-                    }
-                }) { Text(if (needPin) "验证并显示" else "显示") }
-            } else TextButton(onClick = onDismiss) { Text("关闭") }
+            TextButton(onClick = {
+                copyToClipboard(ctx, "公钥", text)
+                android.widget.Toast.makeText(ctx, "已复制公钥", android.widget.Toast.LENGTH_SHORT).show()
+            }) { Text("复制公钥") }
         },
-        dismissButton = if (revealed == null) ({ TextButton(onClick = onDismiss) { Text("取消") } }) else null,
+        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
 }

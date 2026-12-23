@@ -557,14 +557,21 @@ class SessionManager @Inject constructor(
                     SshAuth.Password(pwAlias?.let { secretsStore.get(it) } ?: "")
                 }
                 AuthMethod.KEY -> {
-                    val keyAlias = identity.keyId?.let { identityDao.getById(it) }?.secretAlias
-                    SshAuth.PrivateKey(keyAlias?.let { secretsStore.get(it) } ?: "")
+                    val key = identity.keyId?.let { identityDao.getById(it) }
+                    SshAuth.PrivateKey(
+                        pem = key?.secretAlias?.let { secretsStore.get(it) } ?: "",
+                        passphrase = key?.passphraseAlias?.let { secretsStore.get(it) },
+                    )
                 }
                 AuthMethod.CERT -> {
-                    // 证书 + 配对私钥：用配对私钥登录（OpenSSH 证书本身由服务器按 CA 校验）
-                    val keyAlias = identity.certId?.let { authDao.getCertificate(it) }?.keyId
-                        ?.let { identityDao.getById(it) }?.secretAlias
-                    SshAuth.PrivateKey(keyAlias?.let { secretsStore.get(it) } ?: "")
+                    // 6B: 证书认证 — 证书行随私钥一起交给 JSch（服务器按 CA 校验证书）
+                    val cert = identity.certId?.let { authDao.getCertificate(it) }
+                    val key = cert?.keyId?.let { identityDao.getById(it) }
+                    SshAuth.PrivateKey(
+                        pem = key?.secretAlias?.let { secretsStore.get(it) } ?: "",
+                        passphrase = key?.passphraseAlias?.let { secretsStore.get(it) },
+                        cert = cert?.certPublicKey,
+                    )
                 }
             }
         }
