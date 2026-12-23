@@ -105,10 +105,14 @@ class ConnectionEditViewModel @Inject constructor(
         _testing.value = true
         _testReport.value = TestReport(emptyList(), false)
         viewModelScope.launch {
-            val config: SshConnectConfig = if (s.id != 0L && s.secret.isEmpty()) {
+            val config: SshConnectConfig = if (s.id != 0L && (s.secret.isEmpty() || s.authIdentityId != null)) {
                 val saved = repo.getConnection(s.id)?.connection
                 if (saved != null) {
-                    configFactory.build(saved, cols = 80, rows = 24)
+                    // 6A：用表单里的 host/port/身份（未保存的编辑也能测）
+                    configFactory.build(
+                        saved.copy(host = s.host.trim(), port = port, authIdentityId = s.authIdentityId),
+                        cols = 80, rows = 24,
+                    )
                 } else {
                     formConfig(s, port)
                 }

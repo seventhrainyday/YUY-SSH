@@ -30,6 +30,7 @@
 - **终端**：xterm-256color、真彩色、中文 UTF-8 宽字符、纯文本复制、多标签多会话、
   前台服务保活、断线重连、keepalive、终端内搜索（可滚动到匹配）
 - **1.9.0（阶段六 6A，进行中）**：认证中心（身份/密钥/证书/密码 四 Tab）、主机编辑「选择身份」优先、SessionManager 按身份解析认证；DB v7。见 `docs/DEVICE-ACCEPTANCE.md` §17。
+- **1.9.1（6A 第二批）**：备份含认证数据（v4）、主机页证书到期徽标、连接测试用身份、私钥导出 PIN+警告、分享公钥
 - **1.8.1**：release 包签名修复（1.8.0 的 5 个 APK 未签名，已作废）；release keystore + keystore.properties（gitignore）+ CI Secrets 注入 + apksigner verify；升级路径实测通过
 - **1.8.0 收尾**：Trime 空白三步复查（系统设置/ hosts 页 / Terminal 全部复验）；多输入法矩阵（LatinIME/Trime/百度 已测项见 DEVICE-ACCEPTANCE §13，搜狗未测）；六类连接：Debian OpenSSH ✓、跳板机 ✓、SOCKS5 ✓、NAT 非标端口 ✓（模拟）、HTTP 代理 ⚠待确认、Alpine / IPv6-only 未测（环境）。
 - **终端页沉浸化 + 设置密度（1.7.5）**：顶栏/会话标签合并为一条 48dp 紧凑栏（返回 · 状态点+主机名 · 多会话下拉 · 菜单 · 收起）；终端区 6dp/4dp 边距、16dp 圆角、内边距 8dp；键盘栏按键 36dp、上下 4dp，单行常按键（搜索在菜单里），溢出横向滚动+右缘渐隐；默认字号 9sp（竖屏 47→60 列）；双指捏合调字号（松手保存，和设置同步）；菜单「全屏」（隐藏顶栏与键盘栏，悬浮钮 / 顶边上滑退出）；设置：底部留白=实际底栏高+12dp、行高 50dp、浅色卡片降透明度+主色描边

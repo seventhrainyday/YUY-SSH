@@ -1,10 +1,15 @@
 package com.yuy.ssh.backup
 
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.dao.AuthDao
 import com.yuy.ssh.data.dao.IdentityDao
 import com.yuy.ssh.data.dao.KnownHostDao
 import com.yuy.ssh.data.db.AppDatabase
+import com.yuy.ssh.data.entity.AuthIdentityEntity
+import com.yuy.ssh.data.entity.AuthMethod
 import com.yuy.ssh.data.entity.AuthType
+import com.yuy.ssh.data.entity.CertificateEntity
+import com.yuy.ssh.data.entity.PasswordEntryEntity
 import com.yuy.ssh.data.entity.ForwardType
 import com.yuy.ssh.data.entity.IdentityEntity
 import com.yuy.ssh.data.entity.KnownHostEntity
@@ -44,6 +49,7 @@ class BackupManager @Inject constructor(
     private val portForwardRepository: PortForwardRepository,
     private val knownHostDao: KnownHostDao,
     private val identityDao: IdentityDao,
+    private val authDao: AuthDao,
     private val db: AppDatabase,
     private val secretsStore: SecretsStore,
     private val appSettings: AppSettings,
@@ -72,6 +78,12 @@ class BackupManager @Inject constructor(
         val proxies = connectionRepo.observeProxies().first().associateBy { it.id }
         val identities = identityDao.observeAll().first()
         val idToIdentityName = identities.associate { it.id to it.name }
+        val authIdentities = authDao.getIdentities()
+        val authIdToName = authIdentities.associate { it.id to it.name }
+        val certs = authDao.observeCertificates().first()
+        val certIdToName = certs.associate { it.id to it.name }
+        val passwords = authDao.observePasswords().first()
+        val passwordIdToName = passwords.associate { it.id to it.name }
 
         val bc = conns.map { cw ->
             val c = cw.connection
@@ -94,6 +106,7 @@ class BackupManager @Inject constructor(
                 proxyName = proxies[c.proxyId]?.name ?: "",
                 identityName = c.identityId?.let { idToIdentityName[it] } ?: "",
                 autoRunSnippets = c.autoRunSnippets,
+                authIdentityName = c.authIdentityId?.let { authIdToName[it] } ?: "",
             )
         }
         val snippets = snippetRepo.observeAll().first().map { BackupSnippet(it.category, it.title, it.command) }
@@ -134,6 +147,27 @@ class BackupManager @Inject constructor(
             )
         }
 
+        val backupAuthIdentities = authIdentities.map { a ->
+            BackupAuthIdentity(
+                name = a.name, username = a.username, method = a.method.name,
+                keyName = a.keyId?.let { idToIdentityName[it] } ?: "",
+                certName = a.certId?.let { certIdToName[it] } ?: "",
+                passwordName = a.passwordId?.let { passwordIdToName[it] } ?: "",
+            )
+        }
+        val backupCerts = certs.map { c ->
+            BackupCert(
+                name = c.name, certPublicKey = c.certPublicKey,
+                keyName = c.keyId?.let { idToIdentityName[it] } ?: "",
+                keyType = c.keyType, principals = c.principals,
+                validAfter = c.validAfter, validBefore = c.validBefore, fingerprint = c.fingerprint,
+            )
+        }
+        val backupPasswords = passwords.map { p ->
+            BackupPassword(name = p.name, username = p.username,
+                password = p.secretAlias?.let { secretsStore.get(it) } ?: "")
+        }
+
         return BackupData(
             connections = bc,
             snippets = snippets,
@@ -141,6 +175,9 @@ class BackupManager @Inject constructor(
             proxies = backupProxies,
             portForwards = backupForwards,
             identities = backupIdentities,
+            authIdentities = backupAuthIdentities,
+            certificates = backupCerts,
+            passwords = backupPasswords,
             settings = BackupSettings(
                 themeMode = appSettings.themeMode.value.name,
                 appThemeId = appSettings.appThemeId.value,
@@ -184,6 +221,46 @@ class BackupManager @Inject constructor(
             }
         }
 
+        // 0b) 6A 认证中心：密码条目 → 证书 → 身份（都按 name 解析引用）
+        val passwordNameToId = HashMap<String, Long>()
+        for (bp in data.passwords) {
+            val alias = if (bp.password.isNotEmpty()) {
+                secretsStore.newAlias().also { secretsStore.put(it, bp.password) }
+            } else null
+            val now = System.currentTimeMillis()
+            passwordNameToId[bp.name] = authDao.insertPassword(
+                PasswordEntryEntity(name = bp.name, username = bp.username, secretAlias = alias,
+                    note = "", createdAt = now, updatedAt = now)
+            )
+        }
+        val certNameToId = HashMap<String, Long>()
+        for (bc2 in data.certificates) {
+            val now = System.currentTimeMillis()
+            certNameToId[bc2.name] = authDao.insertCertificate(
+                CertificateEntity(
+                    name = bc2.name, certPublicKey = bc2.certPublicKey,
+                    keyId = bc2.keyName.takeIf { it.isNotEmpty() }?.let { identityNameToId[it] },
+                    keyType = bc2.keyType, principals = bc2.principals,
+                    validAfter = bc2.validAfter, validBefore = bc2.validBefore,
+                    fingerprint = bc2.fingerprint, createdAt = now, updatedAt = now,
+                )
+            )
+        }
+        val authIdentityNameToId = HashMap<String, Long>()
+        for (ba in data.authIdentities) {
+            val now = System.currentTimeMillis()
+            val method = runCatching { AuthMethod.valueOf(ba.method) }.getOrDefault(AuthMethod.KEY)
+            authIdentityNameToId[ba.name] = authDao.insertIdentity(
+                AuthIdentityEntity(
+                    name = ba.name, username = ba.username, method = method,
+                    keyId = ba.keyName.takeIf { it.isNotEmpty() }?.let { identityNameToId[it] },
+                    certId = ba.certName.takeIf { it.isNotEmpty() }?.let { certNameToId[it] },
+                    passwordId = ba.passwordName.takeIf { it.isNotEmpty() }?.let { passwordNameToId[it] },
+                    createdAt = now, updatedAt = now,
+                )
+            )
+        }
+
         // 1) proxies first (connections reference them by name)
         val proxyNameToId = HashMap<String, Long>()
         for (p in data.proxies) {
@@ -212,6 +289,13 @@ class BackupManager @Inject constructor(
             )
             nameToId[bc.name] = id
 
+            val authId = bc.authIdentityName.takeIf { it.isNotEmpty() }?.let { authIdentityNameToId[it] }
+            if (authId != null) {
+                authDao.setConnectionIdentity(id, authId, System.currentTimeMillis())
+            } else if (bc.authIdentityName.isNotEmpty()) {
+                warnings += "连接「${bc.name}」引用的身份「${bc.authIdentityName}」不在备份中：未绑定身份"
+            }
+
             val identityId = bc.identityName.takeIf { it.isNotEmpty() }?.let { identityNameToId[it] }
             if (identityId != null) {
                 connectionRepo.setConnectionIdentity(id, identityId)
@@ -231,6 +315,8 @@ class BackupManager @Inject constructor(
                 connectionRepo.saveConnection(
                     bc.toInput(jumpIds = jumpIds, secret = "", proxyId = proxyId).copy(id = id)
                 )
+                val authId2 = bc.authIdentityName.takeIf { it.isNotEmpty() }?.let { authIdentityNameToId[it] }
+                if (authId2 != null) authDao.setConnectionIdentity(id, authId2, System.currentTimeMillis())
             }
         }
 

@@ -47,7 +47,7 @@ class BackupSettingsTest {
         val repo = ConnectionRepository(db.connectionDao(), db.groupDao(), db.tagDao(), db.proxyDao(), secrets)
         val settings = AppSettings(ApplicationProvider.getApplicationContext())
         val bm = BackupManager(repo, SnippetRepository(db.snippetDao()), PortForwardRepository(db.portForwardDao()),
-            db.knownHostDao(), db.identityDao(), db, secrets, settings)
+            db.knownHostDao(), db.identityDao(), db.authDao(), db, secrets, settings)
         return Triple(bm, settings, db)
     }
 

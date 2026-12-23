@@ -447,6 +447,7 @@ fun HostsContent(
                                 now = now,
                                 actions = actions,
                                 groupName = state.groups.firstOrNull { it.id == row.cw.connection.groupId }?.name,
+                                certWarnText = state.certWarn[row.cw.connection.id],
                             )
                         }
                     }
@@ -545,10 +546,12 @@ private fun HostCard(
     selected: Boolean,
     now: Long,
     actions: HostsActions,
+    certWarnText: String? = null,
 ) {
     val c = cw.connection
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
             if (v == SwipeToDismissBoxValue.EndToStart) actions.onOpen(c.id)
@@ -607,6 +610,13 @@ private fun HostCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (certWarnText != null) {
+                        Text(
+                            text = certWarnText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     val meta = buildList {
                         groupName?.let { add(it) }
                         cw.tags.forEach { add("#${it.name}") }

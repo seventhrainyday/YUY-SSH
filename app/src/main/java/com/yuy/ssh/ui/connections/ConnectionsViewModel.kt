@@ -62,6 +62,8 @@ data class ConnectionsUiState(
     val probing: Boolean = false,
     val totalCount: Int = 0,
     val loading: Boolean = true,
+    /** 6A：connectionId → 证书到期提醒文案（身份绑定了证书且已过期/7 天内到期） */
+    val certWarn: Map<Long, String> = emptyMap(),
 )
 
 private data class HostsControls(
@@ -78,6 +80,7 @@ class ConnectionsViewModel @Inject constructor(
     private val repo: ConnectionRepository,
     private val configFactory: ConnectionConfigFactory,
     snippetRepo: SnippetRepository,
+    authDao: com.yuy.ssh.data.dao.AuthDao,
 ) : ViewModel() {
 
     /** 5D palette: snippets are searchable by title from the hosts page. */
@@ -93,13 +96,39 @@ class ConnectionsViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** identityId → 证书到期提醒（过期 / 7 天内到期），null = 不提醒 */
+    private val certWarnByIdentity = combine(
+        authDao.observeIdentities(),
+        authDao.observeCertificates(),
+    ) { ids, certs ->
+        val nowSec = System.currentTimeMillis() / 1000
+        val certById = certs.associateBy { it.id }
+        ids.associate { idt ->
+            val c = idt.certId?.let { certById[it] }
+            idt.id to when {
+                c == null -> null
+                c.validBefore in 1 until nowSec -> "证书已过期"
+                c.validBefore >= nowSec && c.validBefore - nowSec <= 7 * 86400 ->
+                    "证书 ${(c.validBefore - nowSec) / 86400} 天后到期"
+                else -> null
+            }
+        }
+    }
+
+    private val groupsWithWarn = combine(
+        repo.observeGroups(),
+        certWarnByIdentity,
+    ) { g, w -> g to w }
+
     val uiState: StateFlow<ConnectionsUiState> = combine(
         repo.observeConnections(),
-        repo.observeGroups(),
+        groupsWithWarn,
         controls,
         statuses,
         _probing,
-    ) { conns, groups, ctl, st, probing ->
+    ) { conns, gw, ctl, st, probing ->
+        val groups = gw.first
+        val certWarn = gw.second
         val filtered = conns.filter { cw ->
             val c = cw.connection
             val matchesQuery = ctl.query.isBlank() ||
@@ -125,6 +154,11 @@ class ConnectionsViewModel @Inject constructor(
             probing = probing,
             totalCount = conns.size,
             loading = false,
+            certWarn = filtered.mapNotNull { cw ->
+                val aid = cw.connection.authIdentityId ?: return@mapNotNull null
+                val txt = certWarn[aid] ?: return@mapNotNull null
+                cw.connection.id to txt
+            }.toMap(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectionsUiState(loading = true))
 

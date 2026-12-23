@@ -53,6 +53,7 @@ class BackupV2IdentitiesTest {
             portForwardRepository = PortForwardRepository(db.portForwardDao()),
             knownHostDao = db.knownHostDao(),
             identityDao = db.identityDao(),
+            authDao = db.authDao(),
             db = db,
             secretsStore = secrets,
             appSettings = AppSettings(ApplicationProvider.getApplicationContext()),
@@ -105,7 +106,7 @@ class BackupV2IdentitiesTest {
         assert(dst.secrets.get(identity.secretAlias!!) == PEM)
 
         // and the host can authenticate with it
-        val cfg = ConnectionConfigFactory(dst.repo, dst.secrets, dst.db.identityDao()).build(cw.connection)
+        val cfg = ConnectionConfigFactory(dst.repo, dst.secrets, dst.db.identityDao(), dst.db.authDao()).build(cw.connection)
         val auth = cfg.auth
         assert(auth is SshAuth.PrivateKey) { "auth=$auth" }
         assert((auth as SshAuth.PrivateKey).pem == PEM)

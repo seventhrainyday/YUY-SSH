@@ -264,3 +264,17 @@ Redroid Android 13 (x86_64, 720×1280, software rendering)、Gboard 13（中文�
 - 私钥导出：未做（只有公钥复制；私钥永不明文导出 + 生物识别验证未实现）。
 - 密码「查看」在未启用应用锁时只提示不拦截；指纹验证未接 BiometricPrompt。
 - 6B（WebDAV 同步）/ 6C（mosh、Agent 转发、ssh config 导入）/ 6D（SFTP 双栏、在线编辑、小部件片段、性能对比）尚未开始。
+
+
+### 6A 第二批（1.9.1 / code 39）补完
+- **备份包含认证数据**（BackupCodec v4 + BackupManager）：`authIdentities` / `certificates` / `passwords`（密码明文只在加密信封里），
+  连接带 `authIdentityName`；导入顺序 密码→证书→身份→连接，按 name 回填 `authIdentityId`（第二轮 jumps 重存后重新回填，避免丢绑定）。
+- **主机页证书到期徽标**：ConnectionsViewModel 合并 身份+证书 流 → `certExpiryWarn`；`HostCard` 显示「证书 N 天后到期 / 证书已过期」。
+  截图 `1.9.1-6a-host-cert-badge.png`（upgrade-test 绑定身份 id-cert → 显示「证书 2 天后到期」）。
+- **连接测试用指定身份**：`ConnectionConfigFactory` 解析 `authIdentityId`（用户名 + 认证方式）；`ConnectionEditViewModel.testConnection`
+  在选了身份时用表单 host/port + 身份构建配置（未保存也能测）。
+- **私钥导出**：密钥行新增「导出私钥…」→ 需应用锁 PIN 验证 + 强制红字警告 → 才显示明文 PEM（默认不显示）；
+  公钥行新增「分享公钥」（ACTION_SEND）。「导出」仅本机显示，无文件导出。
+- 测试 184 / 0 failed（BackupManager 构造多了 authDao → 两个备份测试已同步）。
+- 仍未做（如实）：证书真正上送 JSch（目前用配对私钥）；BiometricPrompt 指纹（只有 PIN）；密码查看在未启用应用锁时只提示不拦截；
+  密钥二维码导出。

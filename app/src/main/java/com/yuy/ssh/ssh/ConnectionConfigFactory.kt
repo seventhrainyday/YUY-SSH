@@ -1,7 +1,9 @@
 package com.yuy.ssh.ssh
 
 import com.yuy.ssh.data.crypto.SecretsStore
+import com.yuy.ssh.data.dao.AuthDao
 import com.yuy.ssh.data.dao.IdentityDao
+import com.yuy.ssh.data.entity.AuthMethod
 import com.yuy.ssh.data.entity.AuthType
 import com.yuy.ssh.data.entity.ConnectionEntity
 import com.yuy.ssh.data.entity.ProxyType
@@ -15,12 +17,15 @@ class ConnectionConfigFactory @Inject constructor(
     private val repo: ConnectionRepository,
     private val secretsStore: SecretsStore,
     private val identityDao: IdentityDao,
+    private val authDao: AuthDao,
 ) {
     suspend fun build(connection: ConnectionEntity, cols: Int = 80, rows: Int = 24): SshConnectConfig {
+        // 6A 认证中心：选了身份 → 用户名与认证方式以身份为准
+        val authIdentity = connection.authIdentityId?.let { authDao.getIdentity(it) }
         return SshConnectConfig(
             host = connection.host,
             port = connection.port,
-            username = connection.username,
+            username = authIdentity?.username?.takeIf { it.isNotBlank() } ?: connection.username,
             auth = authForConnection(connection),
             cols = cols,
             rows = rows,
@@ -31,6 +36,7 @@ class ConnectionConfigFactory @Inject constructor(
 
     /** Resolves a connection's auth: an attached identity (private key) wins over its own secret. */
     private suspend fun authForConnection(c: ConnectionEntity): SshAuth {
+        c.authIdentityId?.let { aid -> authForIdentity(aid) }?.let { return it }
         val identity = c.identityId?.let { identityDao.getById(it) }
         if (identity != null) {
             val pem = identity.secretAlias?.let { secretsStore.get(it) } ?: ""
@@ -39,6 +45,25 @@ class ConnectionConfigFactory @Inject constructor(
         }
         val secret = c.credentialAlias?.let { secretsStore.get(it) }
         return authFor(c.authType, secret)
+    }
+
+    /** 6A：按认证中心的身份解析出 SshAuth（null = 身份不存在）。 */
+    private suspend fun authForIdentity(id: Long): SshAuth? {
+        val a = authDao.getIdentity(id) ?: return null
+        return when (a.method) {
+            AuthMethod.PASSWORD ->
+                SshAuth.Password(a.passwordId?.let { authDao.getPassword(it) }?.secretAlias?.let { secretsStore.get(it) } ?: "")
+            AuthMethod.KEY -> {
+                val k = a.keyId?.let { identityDao.getById(it) }
+                SshAuth.PrivateKey(k?.secretAlias?.let { secretsStore.get(it) } ?: "",
+                    k?.passphraseAlias?.let { secretsStore.get(it) })
+            }
+            AuthMethod.CERT -> {
+                val k = a.certId?.let { authDao.getCertificate(it) }?.keyId?.let { identityDao.getById(it) }
+                SshAuth.PrivateKey(k?.secretAlias?.let { secretsStore.get(it) } ?: "",
+                    k?.passphraseAlias?.let { secretsStore.get(it) })
+            }
+        }
     }
 
     fun authFor(authType: AuthType, secret: String?): SshAuth = when (authType) {

@@ -22,6 +22,7 @@ data class BackupConnection(
     val proxyName: String,
     val identityName: String = "",
     val autoRunSnippets: Boolean = false,
+    val authIdentityName: String = "",
 )
 
 data class BackupSnippet(val category: String, val title: String, val command: String)
@@ -35,6 +36,26 @@ data class BackupIdentity(
     val privateKey: String = "",
     val passphrase: String = "",
 )
+/** 6A 认证中心：身份 / 证书 / 密码条目（引用关系按 name 回填）。 */
+data class BackupAuthIdentity(
+    val name: String,
+    val username: String = "",
+    val method: String = "KEY",
+    val keyName: String = "",
+    val certName: String = "",
+    val passwordName: String = "",
+)
+data class BackupCert(
+    val name: String,
+    val certPublicKey: String = "",
+    val keyName: String = "",
+    val keyType: String = "",
+    val principals: String = "",
+    val validAfter: Long = 0,
+    val validBefore: Long = 0,
+    val fingerprint: String = "",
+)
+data class BackupPassword(val name: String, val username: String = "", val password: String = "")
 data class BackupKnownHost(val host: String, val port: Int, val keyType: String, val fingerprint: String)
 data class BackupProxy(val name: String, val type: String, val host: String, val port: Int, val username: String, val password: String)
 data class BackupPortForward(
@@ -64,13 +85,16 @@ data class BackupSettings(
 )
 
 data class BackupData(
-    val version: Int = 3,
+    val version: Int = 4,
     val connections: List<BackupConnection> = emptyList(),
     val snippets: List<BackupSnippet> = emptyList(),
     val knownHosts: List<BackupKnownHost> = emptyList(),
     val proxies: List<BackupProxy> = emptyList(),
     val portForwards: List<BackupPortForward> = emptyList(),
     val identities: List<BackupIdentity> = emptyList(),
+    val authIdentities: List<BackupAuthIdentity> = emptyList(),
+    val certificates: List<BackupCert> = emptyList(),
+    val passwords: List<BackupPassword> = emptyList(),
     val settings: BackupSettings? = null,
 )
 
@@ -102,6 +126,7 @@ object BackupCodec {
             o.put("proxyName", c.proxyName)
             o.put("identityName", c.identityName)
             o.put("autoRunSnippets", c.autoRunSnippets)
+            o.put("authIdentityName", c.authIdentityName)
             conns.put(o)
         }
         root.put("connections", conns)
@@ -157,6 +182,27 @@ object BackupCodec {
         }
         root.put("identities", ids)
 
+        val authIds = JSONArray()
+        for (a in data.authIdentities) {
+            authIds.put(JSONObject().put("name", a.name).put("username", a.username).put("method", a.method)
+                .put("keyName", a.keyName).put("certName", a.certName).put("passwordName", a.passwordName))
+        }
+        root.put("authIdentities", authIds)
+
+        val certs = JSONArray()
+        for (c in data.certificates) {
+            certs.put(JSONObject().put("name", c.name).put("certPublicKey", c.certPublicKey).put("keyName", c.keyName)
+                .put("keyType", c.keyType).put("principals", c.principals).put("validAfter", c.validAfter)
+                .put("validBefore", c.validBefore).put("fingerprint", c.fingerprint))
+        }
+        root.put("certificates", certs)
+
+        val pws = JSONArray()
+        for (p in data.passwords) {
+            pws.put(JSONObject().put("name", p.name).put("username", p.username).put("password", p.password))
+        }
+        root.put("passwords", pws)
+
         data.settings?.let { st ->
             root.put("settings", JSONObject().apply {
                 put("themeMode", st.themeMode)
@@ -203,6 +249,7 @@ object BackupCodec {
                     proxyName = o.optString("proxyName"),
                     identityName = o.optString("identityName"),
                     autoRunSnippets = o.optBoolean("autoRunSnippets", false),
+                    authIdentityName = o.optString("authIdentityName"),
                 )
             )
         }
@@ -283,6 +330,38 @@ object BackupCodec {
                     fingerprint = o.optString("fingerprint"),
                     privateKey = o.optString("privateKey"),
                     passphrase = o.optString("passphrase"),
+                )
+            },
+            authIdentities = (0 until (root.optJSONArray("authIdentities")?.length() ?: 0)).map { i ->
+                val o = root.optJSONArray("authIdentities")!!.getJSONObject(i)
+                BackupAuthIdentity(
+                    name = o.optString("name"),
+                    username = o.optString("username"),
+                    method = o.optString("method", "KEY"),
+                    keyName = o.optString("keyName"),
+                    certName = o.optString("certName"),
+                    passwordName = o.optString("passwordName"),
+                )
+            },
+            certificates = (0 until (root.optJSONArray("certificates")?.length() ?: 0)).map { i ->
+                val o = root.optJSONArray("certificates")!!.getJSONObject(i)
+                BackupCert(
+                    name = o.optString("name"),
+                    certPublicKey = o.optString("certPublicKey"),
+                    keyName = o.optString("keyName"),
+                    keyType = o.optString("keyType"),
+                    principals = o.optString("principals"),
+                    validAfter = o.optLong("validAfter", 0L),
+                    validBefore = o.optLong("validBefore", 0L),
+                    fingerprint = o.optString("fingerprint"),
+                )
+            },
+            passwords = (0 until (root.optJSONArray("passwords")?.length() ?: 0)).map { i ->
+                val o = root.optJSONArray("passwords")!!.getJSONObject(i)
+                BackupPassword(
+                    name = o.optString("name"),
+                    username = o.optString("username"),
+                    password = o.optString("password"),
                 )
             },
         )
