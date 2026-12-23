@@ -166,7 +166,11 @@ fun TerminalScreen(
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val imeExtra = terminalImeExtraPadding(imeBottomPx, navBottomPx)
+    // Clamp: some IMEs (e.g. Trime) report an inset as tall as the whole window, which would
+    // squeeze the terminal column to zero height (blank screen). Always leave room for the UI.
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val maxImeExtra = (screenHeightDp - 240).coerceAtLeast(0).dp
+    val imeExtra = minOf(terminalImeExtraPadding(imeBottomPx, navBottomPx), maxImeExtra)
 
     Column(
         modifier = Modifier.fillMaxSize()

@@ -49,3 +49,8 @@
 - 说明：之前自动化「点主机卡片没反应」并非 App bug，而是此前脚本误把文字输入了主机页搜索框，文本框处于选中态并弹出 Paste/Select all 菜单，吃掉了点击；清空搜索框后点击正常进入主机详情。
 - 真机（物理手机，420dpi+）待用户复验。
 - 回归测试：新增 `TerminalClipRegressionTest`（4 例：默认 / 行高 24sp / 字距 +2.5sp / 字距 -0.5sp + 小字号，80 列 `A…Z` 行断言墨迹全部落在 10dp 内边距内、不触边）；**注意**：真实 termlib `Terminal` 依赖 JNI `jni_cb_term`，Robolectric JVM 测试无法加载，故此测试验证的是布局契约（clip 在外、padding 在内 + 等宽 80 列文本），真机/模拟器由上面的截图验证覆盖。
+
+## 1.7.1 期间：多输入法（模拟器）验证记录
+- 模拟器已装 3 个输入法：AOSP LatinIME、Gboard、Trime v3.3.13（`com.osfans.trime/.ime.core.TrimeInputMethodService`，x86_64 release APK 从 GitHub 官方 release 下载安装，`ime enable/set` 生效）。
+- **未解决问题**：把默认输入法切到 Trime 后进入终端，应用画面变为空白（只剩壁纸渐变；uiautomator 仅见时间，无 crash，MainActivity 仍 resumed）；切回 LatinIME 并 force-stop 重启后 UI 正常。怀疑是 Trime 键盘窗口覆盖/其 IME inset 异常导致布局塌陷；已加防御性 clamp（`imeExtra ≤ screenHeightDp − 240dp`），**未能解决**，根因待查。
+- 结论：Gboard/LatinIME 下 IME 布局正常（见上文双子输入法记录 + 截图）；Trime 兼容性记为已知问题。
