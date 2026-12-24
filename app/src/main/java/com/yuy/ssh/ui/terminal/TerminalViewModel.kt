@@ -145,6 +145,14 @@ class TerminalViewModel @Inject constructor(
     }
 
     /** 1.7.3: paste raw text into the active session (no Enter). */
+    /** 1.13：清除终端（清 scrollback + 清屏）。 */
+    fun clearTerminal(id: String) {
+        sessions.emulatorFor(id)?.let { e ->
+            runCatching { e.clearScrollback() }
+            runCatching { e.clearScreen() }
+        }
+    }
+
     fun sendText(text: String) {
         val id = sessions.activeId.value ?: return
         sessions.sendSpecial(id, text)

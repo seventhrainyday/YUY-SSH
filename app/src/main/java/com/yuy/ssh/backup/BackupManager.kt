@@ -138,6 +138,7 @@ class BackupManager @Inject constructor(
                 expireAt = c.expireAt ?: -1L,
                 notes = c.notes,
                 group = groups[c.groupId]?.name ?: "",
+                sortOrder = c.sortOrder,
                 tags = cw.tags.map { it.name },
                 isFavorite = c.isFavorite,
                 jumps = connectionRepo.getJumpIds(c.id).mapNotNull { idToName[it] },
@@ -147,6 +148,9 @@ class BackupManager @Inject constructor(
                 authIdentityName = c.authIdentityId?.let { authIdToName[it] } ?: "",
                 agentForwarding = c.agentForwarding,
             )
+        }
+        val backupGroups = groups.values.sortedWith(compareBy({ it.sortOrder }, { it.name })).map {
+            BackupGroup(name = it.name, sortOrder = it.sortOrder)
         }
         val snippets = snippetRepo.observeAll().first().map { BackupSnippet(it.category, it.title, it.command) }
         val knownHosts = knownHostDao.observeAll().first().map {
@@ -208,6 +212,7 @@ class BackupManager @Inject constructor(
         }
 
         return BackupData(
+            groups = backupGroups,
             connections = bc,
             snippets = snippets,
             knownHosts = knownHosts,
@@ -397,6 +402,13 @@ class BackupManager @Inject constructor(
             fwdCount++
         }
 
+        // 1.13：分组顺序（连接导入时按名字建好分组，这里回填 sortOrder）
+        for (bg in data.groups) {
+            if (bg.name.isBlank()) continue
+            val g = db.groupDao().findByName(bg.name) ?: continue
+            db.groupDao().setSortOrder(g.id, bg.sortOrder)
+        }
+
         data.settings?.let { st -> applySettings(st) }
 
         return ImportSummary(
@@ -493,5 +505,6 @@ class BackupManager @Inject constructor(
             isFavorite = isFavorite,
             autoRunSnippets = autoRunSnippets,
             agentForwarding = agentForwarding,
+            sortOrder = sortOrder,
         )
 }

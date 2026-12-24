@@ -32,6 +32,8 @@ data class ConnectionEntity(
     @ColumnInfo(defaultValue = "0") val autoRunSnippets: Boolean = false,
     /** 6C：SSH Agent 转发（ForwardAgent）——远端可借用本机已加载的密钥。 */
     @ColumnInfo(defaultValue = "0") val agentForwarding: Boolean = false,
+    /** 1.13：手动排序顺序（越小越前；「排序：手动」时生效；<0 或同值按名称）。 */
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
     val lastUsedAt: Long? = null,
     val notes: String = "",
     val createdAt: Long,

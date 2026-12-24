@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class HostSort { RECENT, NAME, EXPIRY }
+enum class HostSort { RECENT, NAME, EXPIRY, MANUAL }
 
 /** How a host was probed: a direct TCP connect, or an SSH handshake through a jump/proxy path. */
 enum class ProbeKind { DIRECT, JUMP, PROXY }
@@ -47,6 +47,10 @@ data class HostStatus(
     val latencyMs: Long? = null,
     val checkedAt: Long = 0,
     val kind: ProbeKind = ProbeKind.DIRECT,
+    /** 1.13：原始采样（ms）、解析到的地址、无有效延迟时的原因。 */
+    val samplesMs: List<Long> = emptyList(),
+    val address: String? = null,
+    val reason: String? = null,
 )
 
 data class ConnectionsUiState(
@@ -143,7 +147,9 @@ class ConnectionsViewModel @Inject constructor(
             val matchesFavorite = !ctl.favoritesOnly || c.isFavorite
             matchesQuery && matchesGroup && matchesFavorite
         }.sortedWith(
-            compareByDescending<ConnectionWithTags> { it.connection.isFavorite }.then(sortFor(ctl.sort))
+            // 手动排序时不再「收藏置顶」，否则会打乱手动顺序；其他排序保持收藏优先
+            if (ctl.sort == HostSort.MANUAL) sortFor(ctl.sort)
+            else compareByDescending<ConnectionWithTags> { it.connection.isFavorite }.then(sortFor(ctl.sort))
         )
         ConnectionsUiState(
             connections = filtered,
@@ -171,6 +177,8 @@ class ConnectionsViewModel @Inject constructor(
             .thenBy { it.connection.name.lowercase() }
         HostSort.NAME -> compareBy { it.connection.name.lowercase() }
         HostSort.EXPIRY -> compareBy<ConnectionWithTags> { it.connection.expireAt ?: Long.MAX_VALUE }
+            .thenBy { it.connection.name.lowercase() }
+        HostSort.MANUAL -> compareBy<ConnectionWithTags> { it.connection.sortOrder }
             .thenBy { it.connection.name.lowercase() }
     }
 
@@ -251,22 +259,72 @@ class ConnectionsViewModel @Inject constructor(
 
     private suspend fun probeOne(c: ConnectionEntity) {
         val config = runCatching { configFactory.build(c) }.getOrNull()
-        val kind = when {
-            config == null -> ProbeKind.DIRECT
-            config.jumpChain.isNotEmpty() -> ProbeKind.JUMP
-            config.proxy != null -> ProbeKind.PROXY
-            else -> ProbeKind.DIRECT
+        val st = HostProbeRunner.run(c, config)
+        statuses.update { it + (c.id to st) }
+    }
+
+    // ---- 1.13 拖拽排序（手动顺序） ----
+
+    /** 拖拽期间 VM 持有的顺序模型：组顺序（含未分组 null）+ 每组手动顺序的主机 id。 */
+    private var dragGroupOrder: List<Long?>? = null
+    private var dragHosts: LinkedHashMap<Long?, MutableList<Long>>? = null
+
+    /** 拖拽开始：若当前不是「手动」排序，先把当前显示顺序固化为 sortOrder 并切到手动。 */
+    fun beginDrag() {
+        val st = uiState.value
+        val groups = st.groups.map { it.id }
+        val byGroup = LinkedHashMap<Long?, MutableList<Long>>()
+        for (cw in st.connections) {
+            byGroup.getOrPut(cw.connection.groupId) { ArrayList() }.add(cw.connection.id)
         }
-        val ms = withContext(Dispatchers.IO) {
-            if (kind == ProbeKind.DIRECT) {
-                HostProbe.probe(c.host, c.port, 2_500)
-            } else {
-                runCatching { JschEngine().probeHandshake(config!!, HostKeyVerifier { true }, 6_000) }.getOrNull()
+        val order: List<Long?> = groups + if (byGroup.containsKey(null)) listOf(null) else emptyList()
+        dragGroupOrder = order
+        dragHosts = LinkedHashMap<Long?, MutableList<Long>>().apply {
+            order.forEach { g -> put(g, byGroup[g]?.toMutableList() ?: ArrayList()) }
+        }
+        if (controls.value.sort != HostSort.MANUAL) {
+            controls.update { it.copy(sort = HostSort.MANUAL) }
+            viewModelScope.launch {
+                val pairs = ArrayList<Pair<Long, Int>>()
+                for (g in order) dragHosts?.get(g)?.forEachIndexed { idx, id -> pairs += id to idx }
+                repo.applySortOrders(pairs)
+                repo.applyGroupOrder(groups.mapIndexed { idx, gid -> gid to idx })
             }
         }
-        statuses.update {
-            it + (c.id to HostStatus(online = ms != null, latencyMs = ms, checkedAt = System.currentTimeMillis(), kind = kind))
+    }
+
+    /** 主机拖拽一步（delta = +1 下 / -1 上；跨过组标题/别组主机时会换组）。 */
+    fun dragHost(id: Long, delta: Int) {
+        val order = dragGroupOrder ?: run { beginDrag(); dragGroupOrder } ?: return
+        val hosts = dragHosts ?: return
+        val res = ManualOrder.moveHost(order, hosts, id, delta)
+        if (res == null) return
+        // 回写内存模型
+        val next = LinkedHashMap<Long?, MutableList<Long>>()
+        for (g in order) next[g] = ArrayList()
+        for ((hid, g) in res) next.getOrPut(g) { ArrayList() }.add(hid)
+        dragHosts = next
+        viewModelScope.launch {
+            val upd = ArrayList<Triple<Long, Long?, Int>>()
+            for (g in order) next[g]?.forEachIndexed { idx, hid -> upd += Triple(hid, g, idx) }
+            repo.applyManualOrder(upd)
         }
+    }
+
+    /** 分组标题拖拽一步（delta = +1 下 / -1 上）。 */
+    fun dragGroup(id: Long, delta: Int) {
+        val order = dragGroupOrder ?: run { beginDrag(); dragGroupOrder } ?: return
+        val ids = order.filterNotNull()
+        val res = ManualOrder.moveGroup(ids, id, delta) ?: return
+        dragGroupOrder = res + if (order.contains(null)) listOf(null) else emptyList()
+        viewModelScope.launch {
+            repo.applyGroupOrder(res.mapIndexed { idx, gid -> gid to idx })
+        }
+    }
+
+    fun endDrag() {
+        dragGroupOrder = null
+        dragHosts = null
     }
 
     fun clearMessage() { _message.value = null }

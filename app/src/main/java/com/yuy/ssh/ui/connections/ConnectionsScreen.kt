@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import com.yuy.ssh.data.model.ConnectionWithTags
 import com.yuy.ssh.ui.hostdetail.HostDetailContent
 import com.yuy.ssh.ui.hostdetail.HostDetailUi
@@ -106,6 +109,11 @@ data class HostsActions(
     val onDeleteSelected: () -> Unit = {},
     val onCopy: (String) -> Unit = {},
     val onClearMessage: () -> Unit = {},
+    // 1.13 拖拽排序
+    val onDragStart: () -> Unit = {},
+    val onDragHost: (Long, Int) -> Unit = { _, _ -> },
+    val onDragGroup: (Long, Int) -> Unit = { _, _ -> },
+    val onDragEnd: () -> Unit = {},
 )
 
 @Composable
@@ -165,6 +173,10 @@ fun ConnectionsScreen(
         onDeleteSelected = { confirmDeleteSelected = true },
         onCopy = { text -> copyText(ctx, text) },
         onClearMessage = viewModel::clearMessage,
+        onDragStart = viewModel::beginDrag,
+        onDragHost = viewModel::dragHost,
+        onDragGroup = viewModel::dragGroup,
+        onDragEnd = viewModel::endDrag,
     )
 
     if (wide) {
@@ -272,6 +284,7 @@ fun HostsContent(
 ) {
     val now = remember { System.currentTimeMillis() }
     val rows = remember(state.connections, state.groups, state.collapsedGroups) { buildRows(state) }
+    val dragThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -413,6 +426,7 @@ fun HostsContent(
                 SortChip("最近", state.sort == HostSort.RECENT) { actions.onSort(HostSort.RECENT) }
                 SortChip("名称", state.sort == HostSort.NAME) { actions.onSort(HostSort.NAME) }
                 SortChip("到期", state.sort == HostSort.EXPIRY) { actions.onSort(HostSort.EXPIRY) }
+                SortChip("手动", state.sort == HostSort.MANUAL) { actions.onSort(HostSort.MANUAL) }
             }
 
             AnimatedVisibility(visible = state.selection.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
@@ -469,20 +483,27 @@ fun HostsContent(
                             is HostRow.Host -> "c-${r.cw.connection.id}"
                         }
                     }) { row ->
-                        when (row) {
-                            is HostRow.Header -> GroupHeader(row) {
-                                if (row.groupId != null) actions.onToggleCollapse(row.groupId)
+                        // 1.13：拖拽排序时占位动画
+                        Box(Modifier.animateItem()) {
+                            when (row) {
+                                is HostRow.Header -> GroupHeader(
+                                    row = row,
+                                    thresholdPx = dragThresholdPx,
+                                    actions = actions,
+                                    onClick = { if (row.groupId != null) actions.onToggleCollapse(row.groupId) },
+                                )
+                                is HostRow.Host -> HostCard(
+                                    cw = row.cw,
+                                    status = state.statuses[row.cw.connection.id],
+                                    selecting = state.selection.isNotEmpty(),
+                                    selected = row.cw.connection.id in state.selection,
+                                    now = now,
+                                    actions = actions,
+                                    groupName = state.groups.firstOrNull { it.id == row.cw.connection.groupId }?.name,
+                                    certWarnText = state.certWarn[row.cw.connection.id],
+                                    dragThresholdPx = dragThresholdPx,
+                                )
                             }
-                            is HostRow.Host -> HostCard(
-                                cw = row.cw,
-                                status = state.statuses[row.cw.connection.id],
-                                selecting = state.selection.isNotEmpty(),
-                                selected = row.cw.connection.id in state.selection,
-                                now = now,
-                                actions = actions,
-                                groupName = state.groups.firstOrNull { it.id == row.cw.connection.groupId }?.name,
-                                certWarnText = state.certWarn[row.cw.connection.id],
-                            )
                         }
                     }
                 }
@@ -547,10 +568,42 @@ private fun FilterPill(
 }
 
 @Composable
-private fun GroupHeader(row: HostRow.Header, onClick: () -> Unit) {
+private fun GroupHeader(
+    row: HostRow.Header,
+    thresholdPx: Float = 64f,
+    actions: HostsActions = HostsActions(),
+    onClick: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerInput(row.groupId) {
+                val gid = row.groupId ?: return@pointerInput
+                var acc = 0f
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        acc = 0f
+                        runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                        actions.onDragStart()
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        acc += amount.y
+                        if (acc > thresholdPx) {
+                            acc = 0f
+                            actions.onDragGroup(gid, 1)
+                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                        } else if (acc < -thresholdPx) {
+                            acc = 0f
+                            actions.onDragGroup(gid, -1)
+                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                        }
+                    },
+                    onDragEnd = { actions.onDragEnd() },
+                    onDragCancel = { actions.onDragEnd() },
+                )
+            }
             .clickable(enabled = row.groupId != null, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -581,10 +634,45 @@ private fun HostCard(
     now: Long,
     actions: HostsActions,
     certWarnText: String? = null,
+    dragThresholdPx: Float = 64f,
 ) {
     val c = cw.connection
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    // 1.13：长按拖拽排序（同一手势：长按后不动就松手 = 打开菜单；拖动超过阈值 = 换位并触觉反馈）
+    val dragModifier = Modifier.pointerInput(c.id, selecting) {
+        if (selecting) return@pointerInput
+        var acc = 0f
+        var moved = false
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                acc = 0f
+                moved = false
+                runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                actions.onDragStart()
+            },
+            onDrag = { change, amount ->
+                change.consume()
+                acc += amount.y
+                if (acc > dragThresholdPx) {
+                    moved = true
+                    acc = 0f
+                    actions.onDragHost(c.id, 1)
+                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                } else if (acc < -dragThresholdPx) {
+                    moved = true
+                    acc = 0f
+                    actions.onDragHost(c.id, -1)
+                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                }
+            },
+            onDragEnd = {
+                actions.onDragEnd()
+                if (!moved) menu = true
+            },
+            onDragCancel = { actions.onDragEnd() },
+        )
+    }
 
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
@@ -620,8 +708,8 @@ private fun HostCard(
                     .fillMaxWidth()
                     .combinedClickable(
                         onClick = { if (selecting) actions.onToggleSelection(c.id) else actions.onOpenDetail(c.id) },
-                        onLongClick = { runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; menu = true },
                     )
+                    .then(dragModifier)
                     .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -687,19 +775,26 @@ private fun HostCard(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     StatusDot(status)
-                    if (status?.latencyMs != null) {
+                    if (status != null && status.checkedAt > 0) {
+                        val stale = ProbeDisplay.isStale(status, now)
+                        val gray = stale || status.latencyMs == null
+                        val lat = ProbeDisplay.latencyText(status)
+                        if (lat.isNotEmpty()) {
+                            Text(
+                                lat,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (gray) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Text(
-                            "${status.latencyMs}ms",
+                            text = if (status.online == false) "不可达" else ProbeDisplay.wayAndTime(status),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (status?.online != null) {
-                        Text(
-                            text = if (status.online) probeKindLabel(status.kind) else "不可达（${probeKindLabel(status.kind)}）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (status.online) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.error,
+                            color = when {
+                                status.online == false -> MaterialTheme.colorScheme.error
+                                stale -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }

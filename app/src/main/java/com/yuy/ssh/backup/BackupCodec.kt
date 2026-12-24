@@ -24,7 +24,12 @@ data class BackupConnection(
     val autoRunSnippets: Boolean = false,
     val authIdentityName: String = "",
     val agentForwarding: Boolean = false,
+    /** 1.13：手动排序顺序（随备份/同步传播）。 */
+    val sortOrder: Int = 0,
 )
+
+/** 1.13：分组顺序（随备份/同步传播）。 */
+data class BackupGroup(val name: String, val sortOrder: Int = 0)
 
 data class BackupSnippet(val category: String, val title: String, val command: String)
 
@@ -97,6 +102,8 @@ data class BackupData(
     val certificates: List<BackupCert> = emptyList(),
     val passwords: List<BackupPassword> = emptyList(),
     val settings: BackupSettings? = null,
+    /** 1.13：分组（名称 + 顺序）；旧备份没有此字段 → 空列表。 */
+    val groups: List<BackupGroup> = emptyList(),
 )
 
 /** JSON (de)serialization for [BackupData] using android org.json. */
@@ -129,9 +136,16 @@ object BackupCodec {
             o.put("autoRunSnippets", c.autoRunSnippets)
             o.put("agentForwarding", c.agentForwarding)
             o.put("authIdentityName", c.authIdentityName)
+            o.put("sortOrder", c.sortOrder)
             conns.put(o)
         }
         root.put("connections", conns)
+
+        val groupsArr = JSONArray()
+        for (g in data.groups) {
+            groupsArr.put(JSONObject().put("name", g.name).put("sortOrder", g.sortOrder))
+        }
+        root.put("groups", groupsArr)
 
         val snips = JSONArray()
         for (s in data.snippets) {
@@ -253,8 +267,16 @@ object BackupCodec {
                     autoRunSnippets = o.optBoolean("autoRunSnippets", false),
                     agentForwarding = o.optBoolean("agentForwarding", false),
                     authIdentityName = o.optString("authIdentityName"),
+                    sortOrder = o.optInt("sortOrder", 0),
                 )
             )
+        }
+
+        val groups = ArrayList<BackupGroup>()
+        val groupsArr = root.optJSONArray("groups") ?: JSONArray()
+        for (i in 0 until groupsArr.length()) {
+            val o = groupsArr.getJSONObject(i)
+            groups.add(BackupGroup(name = o.optString("name"), sortOrder = o.optInt("sortOrder", 0)))
         }
 
         val snippets = ArrayList<BackupSnippet>()
@@ -279,6 +301,7 @@ object BackupCodec {
         }
 
         return BackupData(
+            groups = groups,
             version = root.optInt("version", 1),
             connections = connections,
             snippets = snippets,

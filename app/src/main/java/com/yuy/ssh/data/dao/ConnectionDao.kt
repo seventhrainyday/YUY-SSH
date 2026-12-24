@@ -46,6 +46,16 @@ interface ConnectionDao {
     @Query("UPDATE connections SET lastUsedAt = :now WHERE id = :id")
     suspend fun touchLastUsed(id: Long, now: Long)
 
+    // ---- 1.13 手动排序（拖拽） ----
+    @Query("UPDATE connections SET sortOrder = :order WHERE id = :id")
+    suspend fun setSortOrder(id: Long, order: Int)
+
+    @Query("UPDATE connections SET sortOrder = :order, groupId = :groupId, updatedAt = :now WHERE id = :id")
+    suspend fun setSortOrderAndGroup(id: Long, order: Int, groupId: Long?, now: Long)
+
+    @Query("SELECT * FROM connections ORDER BY sortOrder ASC, name ASC")
+    suspend fun allForOrder(): List<ConnectionEntity>
+
     /** 5D widget: favorites first, then most-recently-used, capped. */
     @Query("SELECT * FROM connections ORDER BY isFavorite DESC, COALESCE(lastUsedAt, 0) DESC, name ASC LIMIT :limit")
     suspend fun topHostsForWidget(limit: Int): List<ConnectionEntity>

@@ -189,4 +189,46 @@ class SyncMergeTest {
         assertEquals(setOf("a", "b"), r.data.connections.map { it.name }.toSet())
         assertNull(r.data.settings)
     }
+
+    @Test
+    fun order_only_conflict_resolves_to_remote_newer_writer_without_dialog() {
+        // 两台设备都拖了顺序（只差 sortOrder）；远程版本号更新 → 取远程，不弹冲突
+        val base = snap(conn("a").copy(sortOrder = 0), conn("b").copy(sortOrder = 1))
+        val local = snap(conn("a").copy(sortOrder = 1), conn("b").copy(sortOrder = 0))
+        val remote = snap(conn("a").copy(sortOrder = 5), conn("b").copy(sortOrder = 3))
+        val r = merge(base, local, remote, remoteAt = 500L)
+        assertTrue(r.conflicts.isEmpty())
+        assertEquals(5, r.data.connections.first { it.name == "a" }.sortOrder)
+        assertEquals(3, r.data.connections.first { it.name == "b" }.sortOrder)
+        assertTrue(r.localChanged)
+    }
+
+    @Test
+    fun order_one_sided_change_propagates() {
+        val base = snap(conn("a").copy(sortOrder = 0), conn("b").copy(sortOrder = 1))
+        val local = snap(conn("a").copy(sortOrder = 0), conn("b").copy(sortOrder = 1))
+        val remote = snap(conn("a").copy(sortOrder = 2), conn("b").copy(sortOrder = 1))
+        val r = merge(base, local, remote)
+        assertTrue(r.conflicts.isEmpty())
+        assertEquals(2, r.data.connections.first { it.name == "a" }.sortOrder)
+    }
+
+    @Test
+    fun order_plus_real_edit_conflict_still_conflicts() {
+        val base = snap(conn("a", notes = "x").copy(sortOrder = 0))
+        val local = snap(conn("a", notes = "x").copy(sortOrder = 1))
+        val remote = snap(conn("a", notes = "y").copy(sortOrder = 2))
+        val r = merge(base, local, remote, remoteAt = 500L)
+        assertEquals(1, r.conflicts.size)
+    }
+
+    @Test
+    fun group_order_syncs_and_order_only_conflict_takes_remote() {
+        val base = SyncSnapshot.from(BackupData(groups = listOf(com.yuy.ssh.backup.BackupGroup("g1", 0), com.yuy.ssh.backup.BackupGroup("g2", 1))))
+        val local = SyncSnapshot.from(BackupData(groups = listOf(com.yuy.ssh.backup.BackupGroup("g1", 1), com.yuy.ssh.backup.BackupGroup("g2", 0))))
+        val remote = SyncSnapshot.from(BackupData(groups = listOf(com.yuy.ssh.backup.BackupGroup("g1", 3), com.yuy.ssh.backup.BackupGroup("g2", 2))))
+        val r = merge(base, local, remote, remoteAt = 700L)
+        assertTrue(r.conflicts.isEmpty())
+        assertEquals(listOf(3, 2), r.data.groups.map { it.sortOrder })
+    }
 }

@@ -537,3 +537,70 @@ Redroid 实测（1.12.1 23:11 构建）：
 - 单测 **238 / 0 failed**（1.12.0 为 220；新增 18：`CodeHighlightTest` 8、`HighlightTransformationTest` 2、`LocalBrowserTest` 4、`SftpScreenshotTest` 本地栏 1、`WidgetSnippetTest` +3（通知 2 + 行数 1））。
   全量跑时 `ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 仍偶发 `Read timed out`（负载相关；单跑 `--rerun-tasks` 通过，本次全量为 0 失败）。
 - 发版前置（§15）：5 个 release APK（23:11 构建）`apksigner verify` 通过，V2 证书 SHA-256 同 §19；Redroid 1.12.0 (42) → 1.12.1 (43) `adb install -r` 覆盖成功，数据保留（7 台主机 / 1 条片段 / 同步配置 / SAF 授权）。
+
+
+## 22. 1.13.0（code 44）：延迟探测修正 + 拖拽排序 + 检查更新 + 长按菜单/文本选择 + 键盘栏重做
+
+### 22.1 在线延迟探测修正（SSH banner 握手、中位数、方式标注）
+
+根因（先查后改）：
+- 旧实现直连主机只测 `Socket.connect`（纯 TCP connect），不含 SSH banner；手机开 VPN/TUN（如 Clash TUN）时 SYN 会被本机代理立即应答，测到的是「到本机代理」的 2–5 ms，不是链路延迟。
+- 现在直连 = `HostProbe.probeSshBanner`：DNS 解析（记录 IP）→ **TCP 连接 + 读到第一行 `SSH-...` banner 的总耗时**；读不到 banner 直接判失败（本地代理只接 TCP、不回 SSH banner，骗不过）；跳板/代理 = 走实际路径的 `JschEngine.probeHandshake`（经跳板/代理的完整握手）。各 3 次取中位数；<1 ms 视为异常不显示数字（标「—」+ 原因）；每次探测写 logcat（tag `HostProbe`：host:port、方式、解析地址、原始采样、中位数、原因）。
+- 显示：卡片延迟旁小字「方式 · HH:mm」（直连/经跳板/经代理），>10 分钟变灰；无有效值显示「—」，详情页给「已过期（>10 分钟）」与原因。
+- 单测：`HostProbeTest` 7 例（含中位数、空/`<1ms` 拒绝、真实 banner 计时、只接 TCP 不回 banner 的监听被判失败）、`ProbeDisplayTest` 3 例（`—` 规则、方式+时间、10 分钟过期）。
+
+Redroid 实测（release 1.13.0，00:06 构建）：
+- `agent-real` 127.0.0.1:22025（直连，真实 OpenSSH）：`HostProbe: probe host=127.0.0.1:22025 kind=直连 addr=127.0.0.1 samples=[26, 27, 33] median=27 reason=null`；详情页显示 `在线 · 直连 · 27ms` / `检测于 00:16`（`1.13.0-probe-loopback.png`）。
+- `gh-ssh` github.com:22（新建主机，直连）：`HostProbe: probe host=github.com:22 kind=直连 addr=172.134.120.129 samples=[155, 171, 166] median=166 reason=null`；卡片 `166ms` / `直连 · 00:17`（`1.13.0-probe-remote.png`）。
+- 对照（同一台远程机、电脑侧计时）：本机容器 Python `socket.create_connection(github.com:22)` + 读 banner 3 次 `[155.5, 131.9, 134.5] ms` 中位数 **134.5 ms**；Redroid `ping github.com` 平均 71.6 ms。App 测得的 166 ms 与电脑侧 134 ms 同一量级（几十到几百 ms），不再出现 2–5 ms。
+- 局限：跳板/代理路径的探测（JSch 握手）只有单测/代码路径，没有在 Redroid 上单独造跳板对照；可用目标只有 loopback 与 github.com。
+
+### 22.2 服务器与分组拖拽排序（随同步/备份传播）
+
+实现：
+- DB v9：`MIGRATION_8_9` 给 `connections` 加 `sortOrder`（groups.sortOrder 已有）；`ConnectionDao.setSortOrder/setSortOrderAndGroup`、`GroupDao.setSortOrder`、`ConnectionRepository.applyManualOrder/applySortOrders/applyGroupOrder`。
+- 排序：`HostSort.MANUAL`（按 sortOrder 再名称；手动模式不再收藏置顶），拖拽开始 `beginDrag()` 若当前不是手动则把当前显示顺序固化为 sortOrder 并自动切到「手动」；`dragHost(id, ±1)`/`dragGroup(id, ±1)` 用纯函数 `ManualOrder` 步进（同组换位、跨组插入相邻主机前/后、组顺序交换）；`endDrag()`。
+- UI：`HostCard`/`GroupHeader` 长按拖拽（`detectDragGesturesAfterLongPress`，64dp 步进阈值，`HapticFeedbackType.LongPress` 起始 + `TextHandleMove` 每步）；`Modifier.animateItem()` 占位动画；**长按后不移动直接松手仍打开原来的长按菜单**；「手动」排序 chip。
+- 同步/备份：`BackupConnection.sortOrder` + `BackupGroup(name, sortOrder)`（`BackupData.groups`）；`SyncKinds.GROUP`；`SyncMerge` 对主机/分组的「只差 sortOrder」冲突 → 不弹冲突，按同步版本**后写胜出取远程**（真实字段改动/一删一改仍走原冲突与墓碑规则，删除不复活不变）；`BackupManager` 导入回填分组 sortOrder。
+- 单测：`ManualOrderTest` 6 例（同组、跨组上下、边界、组换位、未分组 null-key 回归）、`SyncMergeTest` +4（order-only 取远程、单边顺序传播、顺序+真实改动仍冲突、分组顺序同步）、`OrderBackupTest` 2（往返/旧备份默认 0）、`Migration8To9Test` 1。
+- **踩坑**：`ManualOrder.moveHost` 第一版写 `hosts.entries.firstOrNull { dragId in it.value }?.key ?: return null`，未分组主机的 key 就是 null → 被当成「找不到」，Redroid 上拖拽完全不动；改成 `firstOrNull ?: return null` 并加回归测试。
+
+Redroid 实测：
+- 长按拖 `cert-real` 下一格：DB `sortOrder` 从 `agent-real 0 / cert-real 1` 变为 `cert-real 0 / agent-real 1`（`1.13.0-drag-before.png` / `1.13.0-drag-after.png`；拖拽过程触觉反馈在设备上能感到，截图看不到）。
+- 先点「最近」再拖 `agent-real` 下一格 → 自动切到「手动」，DB `cert-real 0 / agent-real 1`，界面顺序 `cert-real, agent-real, cfg-app…`。
+- 同步：防抖自动同步后 `syncVersion 22`，wsgidav 上的密文解出 `cert-real 0, agent-real 1, cfg-app 2, cfg-bastion 3, gh-ssh 4, offline-h 5, sync-b 6, upgrade-test 7`（顺序随同步上传）。
+- 「另一台设备顺序一致」：本机无第二台设备，由 `SyncMergeTest` 的 order-only/单边传播用例 + 服务器载荷的 sortOrder 一致性验证；没有第二台设备的截图。
+- 局限：跨组拖入/拖出与分组标题拖拽只有纯函数单测（Redroid 上现有主机均未分组，没走真实分组拖拽）。
+
+### 22.3 检查更新
+
+实现：`update/UpdateChecker.kt`（GitHub `releases/latest`，8s 超时，UA；解析 tag/body/assets；`versionCode` 优先读 notes 里的 `versionCode N`，没有则 versionName 语义比较；**只提示更高版本，禁止提示降级**；按 `Build.SUPPORTED_ABIS` 选 `app-<abi>-release.apk`，兜底 universal；notes 摘要去 Markdown/截 320 字；下载到 `cache/updates/` 先写 `.part`，**写入字节数必须等于资产 size 且 >0**，否则删除并报「大小校验失败…不安装半成品」）；
+设置→关于：「检查更新」行、「启动时静默检查更新」开关（默认开，`AppSettings.updateCheckOnStart`）、新版本面板（版本号 + APK 大小/文件名 + 摘要 + 进度 + 下载并安装）；`MainActivity.onStart` 进程内一次静默检查，有新版才 Toast。安装：`REQUEST_INSTALL_PACKAGES` + 未授权时跳系统「安装未知应用」页 + `FileProvider(cache/updates)` + `ACTION_VIEW`（package-archive）。
+构建参数 `-PfakeVersionCode/-PfakeVersionName` 只用于模拟旧版测试包。
+单测：`UpdateCheckerTest` 6 例（解析、仅升不降/相同不提示、无 versionCode 退化比较、ABI 选择、摘要、本地 HTTP 下载大小一致成功/不一致失败并删 `.part`/size=0 拒绝）。
+
+Redroid 实测：
+- 当前版 1.13.0（44）：设置→检查更新 → `当前已是最新（1.13.0 ≥ 1.12.1）`（v1.12.1 notes 无 versionCode → 名称比较；`1.13.0-update-latest.png`）。
+- 模拟旧版：`-PfakeVersionCode=40 -PfakeVersionName=1.11.0` 同签名包 `adb install -r -d` → 设置→检查更新 → `新版本 1.12.1 · APK 10.0 MB（app-x86_64-release.apk）` + 摘要 + 「下载并安装」（`1.13.0-update-found.png`）→ 点下载：cache 里 `app-x86_64-release.apk` = **10470441 字节**（与 Release 资产一致）→ 提示「请先允许安装未知应用」并跳到系统 `ManageAppExternalSourcesActivity` → 打开 Allow → 返回再点 → 系统安装器 `YUY-SSH / Do you want to update this app?`（`1.13.0-update-installer.png`）→ UPDATE → 装成 **1.12.1 / 43** → 再 `adb install -r` 覆盖回 1.13.0 / 44。
+- 局限：设备上验证的是「notes 无 versionCode → 名称比较」路径；`versionCode` 解析路径由单测覆盖（下个 release 的 notes 写入 `versionCode N` 后走数值比较）。
+
+### 22.4 长按复制菜单 + 文本选择
+
+实现：termlib-fork `Terminal` 新增 `onLongPressMenu: ((Offset) -> Unit)?`——提供时长按只弹菜单（不再进入字符选区），**双击选词 / 三击整行 / 选区手柄不变**；`TerminalScreen` 长按菜单 7 项：复制（从屏幕）/ 复制（整个会话）… / 粘贴 / 保存副本… / 分享副本 / 保持屏幕常亮：开|关 / 清除；「复制（整个会话）」打开 `SessionTextDialog`（AndroidView `TextView` `setTextIsSelectable(true)` + ScrollView，系统选择手柄，底部「取消 / 全选 / 复制所选」；有选区复制选区，无选区复制全文；文本由既有 `TerminalCopyTools.smartJoin(lineTexts, cols, smartJoin)` 生成——折行拼接与 ANSI 剥离规则与现有复制一致）；粘贴复用 `pasteIntoTeminal`（多行确认）；保存副本走 `CreateDocument("text/plain")`；分享副本写 `cache/share/yuy-session-*.txt` + FileProvider + `ACTION_SEND`；清除 = `clearScrollback()` + `clearScreen()`（VM `clearTerminal`）。
+
+Redroid 实测：长按终端 → `终端操作` 菜单 7 项（`1.13.0-longpress-menu.png`）；复制（整个会话）→ `选择文本（整个会话）` 页显示从 Debian banner 到 `$` 的整段会话文本（`1.13.0-select-page.png`）；全选 → 复制所选 → 对话框关闭回终端（`1.13.0-select-all.png`）。
+局限：保存副本/分享副本/粘贴/清除/保持屏幕常亮未逐项截图（保存/分享走系统选择器，代码路径同既有导出）；文本选择页的拖拽手柄本身未单独截图。
+
+### 22.6 单测与发版前置（1.13.0）
+
+- 单测 **269 例**：全量跑 268 通过，1 例失败为 `ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 偶发 `Read timed out`（负载相关，单跑 `--rerun-tasks` 2/0 通过，历史已知）。
+  本轮新增 31 例：`HostProbeTest` +4、`ProbeDisplayTest` 3、`ManualOrderTest` 6、`SyncMergeTest` +4、`OrderBackupTest` 2、`Migration8To9Test` 1、`UpdateCheckerTest` 6、`TerminalKeysTest` 4、`KeyboardSettingsTest` 1。
+- 发版前置：5 个 release APK（00:43 最终构建）`apksigner verify` 通过，V2 证书 SHA-256 同 §19；Redroid 1.12.1(43) → 1.13.0(44) `adb install -r` 覆盖成功、数据保留；冷启动 `am start -W` TotalTime ≈1850ms（软件渲染）。
+
+### 22.5 键盘栏重做（默认两行大键 + 自定义）
+
+实现：`TerminalKeys`（ROW1：命令/ESC/TAB/↑/HOME/END；ROW2：CTRL/CTRL+C/←/↓/→/输入；EXTRA_CATALOG：ALT、PgUp、PgDn、`|`、`~`、`/`、`-`、`_`、`:`、`*`、F1–F12；`singleRowKeys` 单行模式）；`KeyboardBar` 重写：两行 44dp 高、`weight(1f)` 均分、间距 4dp、无横向滚动、标签 ≥5 字符用 10sp 其余 12sp；附加键显示在顶部一行（可横滚）；「命令」→ 片段面板、「输入」→ `toggleIme()`（IME 显隐）、CTRL 粘滞沿用 `ctrlArmed`、CTRL+C 直接发 `\u0003`；`BarKeyButton` 触觉反馈 + 点亮态。设置→终端：「键盘栏两行（大键，默认）」开关（默认改 true）、「自定义键盘栏按键」对话框（已选列表 ↑/↓/移除 + 可添加候选 + 恢复默认）、「恢复默认键盘栏」；`AppSettings.resetKeyboardDefaults()`。
+单测：`TerminalKeysTest` 4 例（两行默认布局与序列、候选目录含 F1–F12 序列、normalize/extras 保序去重、单行布局）、`KeyboardSettingsTest` 1 例（默认两行 + reset）、原 `TerminalKeyOrderTest` 3 例仍通过。
+
+Redroid 实测：设置→恢复默认键盘栏 → 终端：附加键行（ALT/PgUp/F1）+ 两行大键（命令 ESC TAB ↑ HOME END / CTRL CTRL+C ← ↓ → 输入），**系统键盘弹出时键盘栏完整在键盘上方**（`1.13.0-kb-two-rows.png`）；自定义对话框加 ALT/PgUp/F1 并保存（`1.13.0-kb-custom-dialog.png`、`1.13.0-kb-settings.png`）；终端里 `sleep` 后点 CTRL+C → 输出 `^C` 回到 `$`（`1.13.0-ctrlc.png`）；点 CTRL 点亮粘滞态（`1.13.0-ctrl-armed.png`）。
+局限：粘滞 CTRL + 字母组合只验证了点亮态与 CTRL+C 直达，未用软键盘逐键验证 Ctrl+字母；「输入」按钮的显隐切换在设备上确认了 IME 在栏上方正常（开关按钮本身未单独截图）。

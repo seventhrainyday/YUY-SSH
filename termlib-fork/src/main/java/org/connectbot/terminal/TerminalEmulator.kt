@@ -140,6 +140,9 @@ sealed interface TerminalEmulator : AutoCloseable {
      */
     fun clearScreen()
 
+    /** 1.13: 清除 scrollback（历史行）。 */
+    fun clearScrollback(): Int
+
     /**
      * Set ANSI palette colors (indices 0-15).
      *

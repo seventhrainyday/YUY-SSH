@@ -14,8 +14,9 @@ android {
         applicationId = "com.yuy.ssh"
         minSdk = 26
         targetSdk = 37
-        versionCode = 43
-        versionName = "1.12.1"
+        // 1.13：可用 -PfakeVersionCode/-PfakeVersionName 构建「旧版本」测试包，验证检查更新流程（发布包不要带）
+        versionCode = (project.findProperty("fakeVersionCode") as String?)?.toIntOrNull() ?: 44
+        versionName = (project.findProperty("fakeVersionName") as String?) ?: "1.13.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -71,7 +72,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }

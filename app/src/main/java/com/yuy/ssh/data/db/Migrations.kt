@@ -76,3 +76,12 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE `connections` ADD COLUMN `agentForwarding` INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/**
+ * v8 -> v9（1.13）：connections.sortOrder（手动排序）。groups.sortOrder 已有（3a 起）。
+ */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `connections` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+    }
+}

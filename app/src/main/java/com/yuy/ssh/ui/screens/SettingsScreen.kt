@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,10 @@ fun SettingsScreen(
     val terminalFontSp by viewModel.terminalFontSp.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val keyboardTwoRows by viewModel.keyboardTwoRows.collectAsStateWithLifecycle()
+    val keyboardKeyOrder by viewModel.keyboardKeyOrder.collectAsStateWithLifecycle()
+    var keyCustomDialog by remember { mutableStateOf(false) }
+    val updateUi by viewModel.update.collectAsStateWithLifecycle()
+    val updateCheckOnStart by viewModel.updateCheckOnStart.collectAsStateWithLifecycle()
     val lockTimeoutSeconds by viewModel.lockTimeoutSeconds.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
     val clearClipboardOnBg by viewModel.clearClipboardOnBg.collectAsStateWithLifecycle()
@@ -161,7 +166,12 @@ fun SettingsScreen(
                 TextButton(onClick = { viewModel.changeFontSize(1f) }) { Text("+") }
             }
             SettingsSwitch("保持屏幕常亮", keepScreenOn) { viewModel.setKeepScreenOn(it) }
-            SettingsSwitch("键盘栏两行", keyboardTwoRows) { viewModel.setKeyboardTwoRows(it) }
+            SettingsSwitch("键盘栏两行（大键，默认）", keyboardTwoRows) { viewModel.setKeyboardTwoRows(it) }
+            SettingsRow(
+                "自定义键盘栏按键",
+                if (keyboardKeyOrder.isEmpty()) "默认（无附加键）" else "${keyboardKeyOrder.size} 个附加键",
+            ) { keyCustomDialog = true }
+            SettingsRow("恢复默认键盘栏", "两行大键 + 无附加键") { viewModel.resetKeyboardDefaults() }
         }
 
         SettingsGroup("安全") {
@@ -263,6 +273,63 @@ fun SettingsScreen(
                 }
             }
             SettingsRow("版本", versionName) {}
+            SettingsRow("检查更新", if (updateUi.checking) "检查中…" else "GitHub Release") { viewModel.checkUpdate() }
+            SettingsSwitch("启动时静默检查更新", updateCheckOnStart) { viewModel.setUpdateCheckOnStart(it) }
+            // 1.13：更新结果面板（有新版才显示摘要 + 大小 + 下载安装）
+            val ud = updateUi.decision
+            if (ud != null && ud.hasUpdate) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    val asset = ud.asset
+                    val sizeText = asset?.let { " · APK ${"%.1f".format(java.util.Locale.US, it.size / 1024.0 / 1024.0)} MB（${it.name}）" } ?: " · 无匹配 ABI 安装包"
+                    Text(
+                        "新版本 ${ud.info?.versionName ?: ""}" + sizeText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    val notes = com.yuy.ssh.update.UpdateChecker.summarizeNotes(ud.info?.notes.orEmpty())
+                    if (notes.isNotBlank()) {
+                        Text(
+                            notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (updateUi.downloading) {
+                        val frac = if (updateUi.progressTotal > 0) (updateUi.progressDone.toFloat() / updateUi.progressTotal) else 0f
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { frac.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                        Text(
+                            "已下载 ${updateUi.progressDone / 1024} KB / ${updateUi.progressTotal / 1024} KB",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!updateUi.downloading && asset != null) {
+                        TextButton(onClick = { viewModel.downloadUpdate() }) {
+                            Text(if (updateUi.apkReady) "重新下载并安装" else "下载并安装")
+                        }
+                    }
+                }
+            }
+            updateUi.message?.let { msg ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { viewModel.dismissUpdateMessage() }) { Text("知道了") }
+                }
+            }
             message?.let {
                 Text(
                     it,
@@ -273,6 +340,15 @@ fun SettingsScreen(
             }
         }
         }
+
+    if (keyCustomDialog) {
+        KeyCustomDialog(
+            order = keyboardKeyOrder,
+            onSave = { viewModel.setKeyboardKeyOrder(it); keyCustomDialog = false },
+            onReset = { viewModel.resetKeyboardDefaults(); keyCustomDialog = false },
+            onDismiss = { keyCustomDialog = false },
+        )
+    }
 
     if (lockTimeoutDialog) {
         OptionDialog(
@@ -604,5 +680,53 @@ private fun SshConfigDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) 
             TextButton(onClick = { if (text.isNotBlank()) onConfirm(text) }) { Text("导入") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 1.13：键盘栏附加键自定义（增删 + 排序；候选来自 TerminalKeys.EXTRA_CATALOG）。 */
+@Composable
+private fun KeyCustomDialog(
+    order: List<String>,
+    onSave: (List<String>) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var sel by remember(order) { mutableStateOf(com.yuy.ssh.ui.terminal.TerminalKeys.normalize(order)) }
+    val catalog = com.yuy.ssh.ui.terminal.TerminalKeys.EXTRA_CATALOG
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("键盘栏附加键") },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text("已选（按显示顺序，两行模式下显示为顶部一行；单行模式接在中间）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (sel.isEmpty()) {
+                    Text("（无）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                sel.forEachIndexed { i, label ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { if (i > 0) sel = sel.toMutableList().also { val m = it; val t = m[i - 1]; m[i - 1] = m[i]; m[i] = t } }, enabled = i > 0) { Text("↑") }
+                        TextButton(onClick = { if (i < sel.lastIndex) sel = sel.toMutableList().also { val m = it; val t = m[i + 1]; m[i + 1] = m[i]; m[i] = t } }, enabled = i < sel.lastIndex) { Text("↓") }
+                        TextButton(onClick = { sel = sel - label }) { Text("移除") }
+                    }
+                }
+                RowDivider()
+                Text("可添加", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                catalog.filter { it.label !in sel }.chunked(4).forEach { row ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { k ->
+                            TextButton(onClick = { sel = sel + k.label }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(k.label) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(sel) }) { Text("保存") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReset) { Text("恢复默认") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
     )
 }

@@ -40,6 +40,8 @@ data class ConnectionInput(
     val isFavorite: Boolean = false,
     val autoRunSnippets: Boolean = false,
     val agentForwarding: Boolean = false,
+    /** 1.13：导入/备份时保留手动顺序；新建默认 0。 */
+    val sortOrder: Int = 0,
 )
 
 @Singleton
@@ -57,6 +59,24 @@ class ConnectionRepository @Inject constructor(
     fun observeProxies(): Flow<List<ProxyEntity>> = proxyDao.observeAll()
 
     suspend fun getConnection(id: Long) = connectionDao.getById(id)
+
+    // ---- 1.13 手动排序（拖拽） ----
+    /** 应用新的手动顺序：orders 为 (id, groupId, sortOrder)。 */
+    suspend fun applyManualOrder(orders: List<Triple<Long, Long?, Int>>) {
+        val now = System.currentTimeMillis()
+        for ((id, groupId, order) in orders) connectionDao.setSortOrderAndGroup(id, order, groupId, now)
+    }
+
+    /** 只更新分组内顺序（同组拖动，不碰 updatedAt 以免无谓触发同步）。 */
+    suspend fun applySortOrders(orders: List<Pair<Long, Int>>) {
+        for ((id, order) in orders) connectionDao.setSortOrder(id, order)
+    }
+
+    suspend fun applyGroupOrder(orders: List<Pair<Long, Int>>) {
+        for ((id, order) in orders) groupDao.setSortOrder(id, order)
+    }
+
+    suspend fun allGroups() = groupDao.all()
     suspend fun getJumpIds(id: Long): List<Long> = connectionDao.getJumpIds(id)
 
     suspend fun saveConnection(input: ConnectionInput): Long {
@@ -99,6 +119,7 @@ class ConnectionRepository @Inject constructor(
             isFavorite = input.isFavorite,
             autoRunSnippets = input.autoRunSnippets,
             agentForwarding = input.agentForwarding,
+            sortOrder = existing?.sortOrder ?: input.sortOrder,
             lastUsedAt = existing?.lastUsedAt,
             notes = input.notes,
             createdAt = existing?.createdAt ?: now,

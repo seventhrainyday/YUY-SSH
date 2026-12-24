@@ -81,7 +81,30 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             com.yuy.ssh.widget.HostsWidgetUpdater.refresh(applicationContext)
         }
+        // 1.13：启动时静默检查更新（可关）；只在有更高版本时 Toast 提示
+        if (!silentUpdateChecked && appSettings.updateCheckOnStart.value) {
+            silentUpdateChecked = true
+            lifecycleScope.launch {
+                val res = com.yuy.ssh.update.UpdateChecker.fetchLatest()
+                val info = res.getOrNull() ?: return@launch
+                val d = com.yuy.ssh.update.UpdateChecker.evaluate(
+                    info = info,
+                    currentCode = BuildConfig.VERSION_CODE,
+                    currentName = BuildConfig.VERSION_NAME,
+                    abis = android.os.Build.SUPPORTED_ABIS.toList(),
+                )
+                if (d.hasUpdate) {
+                    android.widget.Toast.makeText(
+                        applicationContext,
+                        "发现新版本 ${d.info?.versionName ?: ""}（设置 → 检查更新 查看）",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
     }
+
+    private var silentUpdateChecked = false
 
     private fun handleIntent(i: Intent?) {
         val id = i?.getLongExtra("hostId", -1L) ?: -1L

@@ -359,6 +359,8 @@ fun Terminal(
     onSelectionActiveChanged: ((Boolean) -> Unit)? = null,
     /** 1.7.3: "搜索选中文本" from the selection toolbar. */
     onSearchSelection: ((String) -> Unit)? = null,
+    /** 1.13: 长按菜单入口（提供时：长按 = 弹菜单，不再进入字符选区；双击选词/三击整行/选区手柄不变）。 */
+    onLongPressMenu: ((Offset) -> Unit)? = null,
     /** 1.7.3: smart-join (glue soft-wrapped lines) for copy actions. */
     smartJoinEnabled: Boolean = true,
     /** 1.7.3: called after a copy action inside the terminal (clipboard history / toast). */
@@ -410,6 +412,7 @@ fun Terminal(
         smartJoinEnabled = smartJoinEnabled,
         onTextCopied = onTextCopied,
         onPinchFontSize = onPinchFontSize,
+        onLongPressMenu = onLongPressMenu,
     )
 }
 
@@ -461,6 +464,7 @@ internal fun TerminalWithAccessibility(
     smartJoinEnabled: Boolean = true,
     onTextCopied: ((String) -> Unit)? = null,
     onPinchFontSize: ((Float) -> Unit)? = null,
+    onLongPressMenu: ((Offset) -> Unit)? = null,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -1394,6 +1398,12 @@ internal fun TerminalWithAccessibility(
                                     !gestureEnded
                                 ) {
                                     longPressDetected = true
+                                    if (onLongPressMenu != null) {
+                                        // 1.13：长按只弹菜单；选区改用双击（选词）/三击（整行）+ 手柄
+                                        gestureType = GestureType.Scroll
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onLongPressMenu.invoke(down.position)
+                                    } else {
                                     gestureType = GestureType.Selection
 
                                     // Start selection
@@ -1419,6 +1429,7 @@ internal fun TerminalWithAccessibility(
                                     magnifierTargetPosition = target
                                     onAutoScroll = { if (selectionManager.isSelecting) selectAt(autoScrollPointer, android.os.SystemClock.uptimeMillis()) }
                                     startAutoScroll()
+                                    }
                                 }
                             }
                         } else {

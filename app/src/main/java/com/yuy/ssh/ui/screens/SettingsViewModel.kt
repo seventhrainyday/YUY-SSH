@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -87,6 +88,9 @@ class SettingsViewModel @Inject constructor(
     val terminalFontSp = appSettings.terminalFontSp
     val keepScreenOn = appSettings.keepScreenOn
     val keyboardTwoRows = appSettings.keyboardTwoRows
+    val keyboardKeyOrder = appSettings.keyboardKeyOrder
+    fun setKeyboardKeyOrder(v: List<String>) = appSettings.setKeyboardKeyOrder(v)
+    fun resetKeyboardDefaults() = appSettings.resetKeyboardDefaults()
 
     fun setThemeMode(mode: ThemeMode) = appSettings.setThemeMode(mode)
     fun setTerminalTheme(id: String) = appSettings.setTerminalThemeId(id)
@@ -260,6 +264,104 @@ class SettingsViewModel @Inject constructor(
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
+        }
+    }
+
+    // ---- 1.13 检查更新 ----
+    data class UpdateUi(
+        val checking: Boolean = false,
+        val downloading: Boolean = false,
+        val progressDone: Long = 0,
+        val progressTotal: Long = 0,
+        val message: String? = null,
+        val decision: com.yuy.ssh.update.UpdateChecker.Decision? = null,
+        val apkReady: Boolean = false,
+    )
+
+    private val _update = MutableStateFlow(UpdateUi())
+    val update: StateFlow<UpdateUi> = _update.asStateFlow()
+    val updateCheckOnStart = appSettings.updateCheckOnStart
+    fun setUpdateCheckOnStart(v: Boolean) = appSettings.setUpdateCheckOnStart(v)
+
+    fun checkUpdate() {
+        if (_update.value.checking || _update.value.downloading) return
+        viewModelScope.launch {
+            _update.value = UpdateUi(checking = true, message = "正在检查更新…")
+            val res = com.yuy.ssh.update.UpdateChecker.fetchLatest()
+            val info = res.getOrNull()
+            if (res.isFailure) {
+                _update.value = UpdateUi(message = "检查失败：${res.exceptionOrNull()?.message ?: "网络错误"}")
+                return@launch
+            }
+            val d = com.yuy.ssh.update.UpdateChecker.evaluate(
+                info = info,
+                currentCode = com.yuy.ssh.BuildConfig.VERSION_CODE,
+                currentName = com.yuy.ssh.BuildConfig.VERSION_NAME,
+                abis = android.os.Build.SUPPORTED_ABIS.toList(),
+            )
+            _update.value = UpdateUi(
+                message = if (d.hasUpdate) "发现新版本 ${d.info?.versionName ?: ""}" else d.reason,
+                decision = d,
+            )
+        }
+    }
+
+    fun dismissUpdateMessage() { _update.update { it.copy(message = null) } }
+
+    fun downloadUpdate() {
+        val d = _update.value.decision?.takeIf { it.hasUpdate } ?: return
+        if (_update.value.downloading) return
+        val asset = d.asset
+        if (asset == null) {
+            _update.update { it.copy(message = "该 Release 没有当前 ABI 可用的安装包") }
+            return
+        }
+        viewModelScope.launch {
+            _update.update {
+                it.copy(downloading = true, progressDone = 0, progressTotal = asset.size, message = "正在下载 ${asset.name}…", apkReady = false)
+            }
+            val dest = java.io.File(context.cacheDir, "updates/${asset.name}")
+            val res = com.yuy.ssh.update.UpdateChecker.download(asset, dest) { done, total ->
+                _update.update { it.copy(progressDone = done, progressTotal = if (total > 0) total else asset.size) }
+            }
+            res.onSuccess { f ->
+                _update.update {
+                    it.copy(
+                        downloading = false,
+                        apkReady = true,
+                        message = "下载完成并已校验大小（${f.length()} 字节），正在拉起安装…",
+                    )
+                }
+                installApk(f)
+            }.onFailure { e ->
+                _update.update { it.copy(downloading = false, message = "下载失败：${e.message ?: "未知错误"}") }
+            }
+        }
+    }
+
+    private fun installApk(file: java.io.File) {
+        val pm = context.packageManager
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !pm.canRequestPackageInstalls()) {
+            _update.update { it.copy(message = "请先允许「安装未知应用」，返回设置后再点下载安装") }
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:${context.packageName}"),
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return
+        }
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(i)
+        }.onFailure { e ->
+            _update.update { it.copy(message = "拉起安装器失败：${e.message ?: e.javaClass.simpleName}") }
         }
     }
 }

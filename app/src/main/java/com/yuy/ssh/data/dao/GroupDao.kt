@@ -20,4 +20,11 @@ interface GroupDao {
 
     @Query("DELETE FROM groups")
     suspend fun clearAll()
+
+    // ---- 1.13 分组顺序（拖拽） ----
+    @Query("UPDATE groups SET sortOrder = :order WHERE id = :id")
+    suspend fun setSortOrder(id: Long, order: Int)
+
+    @Query("SELECT * FROM groups ORDER BY sortOrder ASC, name ASC")
+    suspend fun all(): List<GroupEntity>
 }

@@ -97,20 +97,7 @@ class HostDetailViewModel @Inject constructor(
         val c = host.value?.cw?.connection ?: return
         viewModelScope.launch {
             val config = runCatching { configFactory.build(c) }.getOrNull()
-            val kind = when {
-                config == null -> ProbeKind.DIRECT
-                config.jumpChain.isNotEmpty() -> ProbeKind.JUMP
-                config.proxy != null -> ProbeKind.PROXY
-                else -> ProbeKind.DIRECT
-            }
-            val ms = withContext(Dispatchers.IO) {
-                if (kind == ProbeKind.DIRECT) HostProbe.probe(c.host, c.port, 2_500)
-                else runCatching { JschEngine().probeHandshake(config!!, HostKeyVerifier { true }, 6_000) }.getOrNull()
-            }
-            _status.value = HostStatus(
-                online = ms != null, latencyMs = ms,
-                checkedAt = System.currentTimeMillis(), kind = kind,
-            )
+            _status.value = com.yuy.ssh.ui.connections.HostProbeRunner.run(c, config)
         }
     }
 
@@ -306,21 +293,26 @@ fun HostDetailContent(
                     Spacer(Modifier.width(10.dp))
                     val kindLabel = probeKindLabel(status?.kind ?: ProbeKind.DIRECT)
                     Column(modifier = Modifier.weight(1f)) {
+                        val latText = com.yuy.ssh.ui.connections.ProbeDisplay.latencyText(status)
                         Text(
                             when (status?.online) {
-                                true -> "在线 · $kindLabel" + (status?.latencyMs?.let { " · ${it}ms" } ?: "")
+                                true -> "在线 · $kindLabel" + (if (latText.isNotEmpty()) " · $latText" else "")
                                 false -> "不可达（$kindLabel）"
                                 null -> "状态未知"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        if (status?.checkedAt != null && status.checkedAt > 0) {
+                        if (status != null && status.checkedAt > 0) {
+                            val stale = com.yuy.ssh.ui.connections.ProbeDisplay.isStale(status, System.currentTimeMillis())
                             Text(
                                 "检测于 " + java.time.Instant.ofEpochMilli(status.checkedAt)
                                     .atZone(java.time.ZoneId.systemDefault())
-                                    .toLocalTime().toString().take(5),
+                                    .toLocalTime().toString().take(5) +
+                                    (if (stale) " · 已过期（>10 分钟）" else "") +
+                                    (status.reason?.let { " · $it" } ?: ""),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (stale) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

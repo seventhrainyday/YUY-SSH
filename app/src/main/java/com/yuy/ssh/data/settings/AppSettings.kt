@@ -24,6 +24,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             haptics, keyboardKeyOrder, glassEnabled, glassDim, terminalFollowApp, dynamicColor,
         )
 
+    /** 1.13：启动时静默检查更新（默认开）。 */
+    private val _updateCheckOnStart = MutableStateFlow(prefs.getBoolean("update_check_on_start", true))
+    val updateCheckOnStart: StateFlow<Boolean> = _updateCheckOnStart.asStateFlow()
+    fun setUpdateCheckOnStart(v: Boolean) {
+        _updateCheckOnStart.value = v
+        prefs.edit().putBoolean("update_check_on_start", v).apply()
+    }
+
     private val _themeMode = MutableStateFlow(ThemeMode.fromName(prefs.getString(K_THEME, null)))
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
     fun setThemeMode(v: ThemeMode) {
@@ -145,7 +153,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit().putBoolean(K_KEEP_ON, v).apply()
     }
 
-    private val _keyboardTwoRows = MutableStateFlow(prefs.getBoolean(K_KB2, false))
+    // 1.13：默认两行大键布局
+    private val _keyboardTwoRows = MutableStateFlow(prefs.getBoolean(K_KB2, true))
     val keyboardTwoRows: StateFlow<Boolean> = _keyboardTwoRows.asStateFlow()
     fun setKeyboardTwoRows(v: Boolean) {
         _keyboardTwoRows.value = v
@@ -164,6 +173,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     fun setKeyboardKeyOrder(v: List<String>) {
         _keyboardKeyOrder.value = v
         prefs.edit().putString(K_KB_ORDER, v.joinToString(",")).apply()
+    }
+
+    /** 1.13：恢复默认键盘栏（两行大键 + 无附加键）。 */
+    fun resetKeyboardDefaults() {
+        setKeyboardTwoRows(true)
+        setKeyboardKeyOrder(emptyList())
     }
 
     private fun parseOrder(s: String?): List<String> =

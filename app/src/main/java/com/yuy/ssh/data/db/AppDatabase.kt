@@ -45,7 +45,7 @@ import com.yuy.ssh.data.entity.TagEntity
         CertificateEntity::class,
         PasswordEntryEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

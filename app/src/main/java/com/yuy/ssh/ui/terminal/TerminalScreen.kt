@@ -12,6 +12,9 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.Slider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import android.content.Context
+import android.content.Intent
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,10 +76,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -113,7 +119,6 @@ fun TerminalScreen(
     var showSearch by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showKeyOrderDialog by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
     // 1.7.5: immersive fullscreen (hide title bar + keyboard bar)
     var fullscreen by remember { mutableStateOf(false) }
@@ -168,6 +173,11 @@ fun TerminalScreen(
     var selectionController by remember { mutableStateOf<SelectionController?>(null) }
     var clipboardHistoryOpen by remember { mutableStateOf(false) }
     var pendingPasteConfirm by remember { mutableStateOf<String?>(null) }
+    // 1.13：长按菜单 + 文本选择页 + 保存/分享副本
+    var longPressMenu by remember { mutableStateOf(false) }
+    var sessionTextOpen by remember { mutableStateOf(false) }
+    var pendingSaveText by remember { mutableStateOf<String?>(null) }
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     var searchInitialQuery by remember { mutableStateOf<String?>(null) }
     val smartJoin by viewModel.copySmartJoin.collectAsStateWithLifecycle()
     val linkDetection by viewModel.linkDetectionEnabled.collectAsStateWithLifecycle()
@@ -205,14 +215,62 @@ fun TerminalScreen(
         }
     }
 
+    fun sessionTextAll(): String =
+        searchBridge?.let { TerminalCopyTools.smartJoin(it.lineTexts(), it.cols, smartJoin) } ?: ""
+
+    val saveCopyLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val text = pendingSaveText
+        pendingSaveText = null
+        if (uri != null && text != null) {
+            uiScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val ok = runCatching {
+                    toastCtx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                }.getOrDefault(false)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    Toast.makeText(toastCtx, if (ok) "已保存会话副本" else "保存失败", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    fun saveSessionCopy() {
+        val t = sessionTextAll()
+        if (t.isBlank()) { Toast.makeText(toastCtx, "终端内容为空", Toast.LENGTH_SHORT).show(); return }
+        pendingSaveText = t
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+        runCatching { saveCopyLauncher.launch("yuy-session-$stamp.txt") }
+    }
+
+    fun shareSessionCopy() {
+        val t = sessionTextAll()
+        if (t.isBlank()) { Toast.makeText(toastCtx, "终端内容为空", Toast.LENGTH_SHORT).show(); return }
+        uiScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(toastCtx.cacheDir, "share").apply { mkdirs() }
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+                val f = java.io.File(dir, "yuy-session-$stamp.txt")
+                f.writeText(t)
+                val uri = androidx.core.content.FileProvider.getUriForFile(toastCtx, "${toastCtx.packageName}.fileprovider", f)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    runCatching { toastCtx.startActivity(Intent.createChooser(send, "分享会话副本")) }
+                }
+            }
+        }
+    }
+
     fun pasteIntoTeminal(text: String) {
         if (text.contains('\n')) pendingPasteConfirm = text else viewModel.sendText(text)
     }
 
-    val orderedKeys = remember(keyboardKeyOrder) {
-        val labels = TerminalKeyOrder.reorder(SPECIAL_KEYS.map { it.first }, keyboardKeyOrder)
-        labels.mapNotNull { lbl -> SPECIAL_KEYS.firstOrNull { it.first == lbl } }
-    }
+    val extraKeys = remember(keyboardKeyOrder) { TerminalKeys.extras(keyboardKeyOrder) }
 
     LaunchedEffect(sessions.isEmpty()) {
         if (sessions.isEmpty()) onBack()
@@ -235,6 +293,16 @@ fun TerminalScreen(
         maxImeExtra,
     )
     val imeActive = imeExtra > 0.dp
+    fun toggleIme() {
+        val imm = toastCtx.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        if (imeActive) {
+            imm.hideSoftInputFromWindow(rootView.windowToken, 0)
+        } else {
+            val target = rootView.findFocus() ?: rootView
+            target.requestFocus()
+            imm.showSoftInput(target, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -385,7 +453,6 @@ fun TerminalScreen(
                             text = { Text(if (keyboardTwoRows) "键盘栏：单行" else "键盘栏：两行") },
                             onClick = { showMenu = false; viewModel.setKeyboardTwoRows(!keyboardTwoRows) },
                         )
-                        DropdownMenuItem(text = { Text("键盘栏按键…") }, onClick = { showMenu = false; showKeyOrderDialog = true })
                         DropdownMenuItem(
                             text = { Text(if (composeOn) "组合输入（中文）：开" else "组合输入（中文）：关") },
                             onClick = {
@@ -521,6 +588,7 @@ fun TerminalScreen(
                 smartJoinEnabled = smartJoin,
                 onTextCopied = { viewModel.recordClipboard(it) },
                 onPinchFontSize = { viewModel.setTerminalFontSp(it) },
+                onLongPressMenu = { longPressMenu = true },
             )
             val mouseId = activeId
             if (mouseMode && mouseId != null) {
@@ -587,6 +655,7 @@ fun TerminalScreen(
                             cursorColor = termTheme.cursor,
                             keyboardEnabled = false,
                             showSoftKeyboard = false,
+                            onLongPressMenu = { longPressMenu = true },
                         )
                         Box(Modifier.matchParentSize().clickable { viewModel.setActive(secondSession.id) })
                     }
@@ -608,9 +677,10 @@ fun TerminalScreen(
                 onOpenSnippets = { showSnippets = true },
                 onOpenSearch = { showSearch = true },
                 twoRows = keyboardTwoRows,
-                keys = orderedKeys,
+                extras = extraKeys,
                 haptics = haptics,
                 imeVisible = imeActive,
+                onToggleIme = { toggleIme() },
             )
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -714,6 +784,53 @@ fun TerminalScreen(
     }
 
     // 1.7.3: multi-line paste confirmation (single-line pastes go straight through)
+    // 1.13：长按菜单
+    if (longPressMenu) {
+        AlertDialog(
+            onDismissRequest = { longPressMenu = false },
+            title = { Text("终端操作") },
+            text = {
+                Column {
+                    val items: List<Pair<String, () -> Unit>> = listOf(
+                        "复制（从屏幕）" to { copyScreenText() },
+                        "复制（整个会话）…" to {
+                            sessionTextOpen = true
+                        },
+                        "粘贴" to {
+                            val clip = clipboardMgr.getText()?.text.orEmpty()
+                            if (clip.isEmpty()) Toast.makeText(toastCtx, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                            else pasteIntoTeminal(clip)
+                        },
+                        "保存副本…" to { saveSessionCopy() },
+                        "分享副本" to { shareSessionCopy() },
+                        (if (keepScreenOn) "保持屏幕常亮：关" else "保持屏幕常亮：开") to { viewModel.setKeepScreenOn(!keepScreenOn) },
+                        "清除" to { activeId?.let { viewModel.clearTerminal(it) } },
+                    )
+                    items.forEach { (label, action) ->
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                longPressMenu = false
+                                action()
+                            }.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { longPressMenu = false }) { Text("关闭") } },
+        )
+    }
+    if (sessionTextOpen) {
+        SessionTextDialog(
+            text = sessionTextAll(),
+            onDismiss = { sessionTextOpen = false },
+            onCopy = { s ->
+                if (s.isNotBlank()) doCopyText(s, "已复制所选文本")
+                sessionTextOpen = false
+            },
+        )
+    }
     pendingPasteConfirm?.let { txt ->
         AlertDialog(
             onDismissRequest = { pendingPasteConfirm = null },
@@ -802,13 +919,6 @@ fun TerminalScreen(
         )
     }
 
-    if (showKeyOrderDialog) {
-        KeyOrderDialog(
-            keys = orderedKeys,
-            onSave = { viewModel.setKeyboardKeyOrder(it); showKeyOrderDialog = false },
-            onDismiss = { showKeyOrderDialog = false },
-        )
-    }
 }
 
 @Composable
@@ -1027,13 +1137,7 @@ private fun SnippetPickerDialog(
     )
 }
 
-private val SPECIAL_KEYS: List<Pair<String, String>> = listOf(
-    "Esc" to "\u001b", "Tab" to "\t",
-    "↑" to "\u001b[A", "↓" to "\u001b[B", "←" to "\u001b[D", "→" to "\u001b[C",
-    "PgUp" to "\u001b[5~", "PgDn" to "\u001b[6~", "Home" to "\u001b[H", "End" to "\u001b[F",
-    "-" to "-", "/" to "/", "|" to "|", "~" to "~", "_" to "_", ":" to ":", "*" to "*",
-)
-
+/** 1.13：键盘栏（默认两行大键；可切换单行；附加键来自设置里的自定义列表）。 */
 @Composable
 private fun KeyboardBar(
     ctrlArmed: Boolean,
@@ -1043,144 +1147,113 @@ private fun KeyboardBar(
     onSpecial: (String) -> Unit,
     onOpenSnippets: () -> Unit,
     onOpenSearch: () -> Unit,
-    twoRows: Boolean = false,
-    keys: List<Pair<String, String>> = SPECIAL_KEYS,
+    twoRows: Boolean = true,
+    extras: List<BarKey> = emptyList(),
     haptics: Boolean = true,
     imeVisible: Boolean = false,
+    onToggleIme: () -> Unit = {},
 ) {
-    if (!twoRows) {
-        // 1.7.5: flatter bar (36dp keys, 4dp padding); common keys fit on one row.
-        // 搜索 lives in the terminal menu; 片段 stays. If a narrow screen still overflows,
-        // the row scrolls horizontally with a right-edge fade as an affordance.
-        val rowScroll = rememberScrollState()
-        Box(modifier = Modifier.fillMaxWidth()) {
+    val handle: (BarKey) -> Unit = { k ->
+        when (k.action) {
+            TerminalKeys.ACTION_CTRL -> onToggleCtrl()
+            TerminalKeys.ACTION_ALT -> onToggleAlt()
+            TerminalKeys.ACTION_SNIPPETS -> onOpenSnippets()
+            TerminalKeys.ACTION_IME -> onToggleIme()
+            else -> k.seq?.let(onSpecial)
+        }
+    }
+    val isActive: (BarKey) -> Boolean = { k ->
+        (k.action == TerminalKeys.ACTION_CTRL && ctrlArmed) || (k.action == TerminalKeys.ACTION_ALT && altArmed)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .then(if (imeVisible) Modifier else Modifier.navigationBarsPadding())
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (twoRows) {
+            if (extras.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    extras.forEach { k ->
+                        BarKeyButton(k.label, active = isActive(k), haptics = haptics, modifier = Modifier.height(40.dp)) { handle(k) }
+                    }
+                }
+            }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // When the IME is open its inset padding already lifts us above the keyboard,
-                    // so the navigation-bar padding would only waste space (Trime's keyboard is
-                    // tall enough that it squeezes the terminal to a couple of rows).
-                    .then(if (imeVisible) Modifier else Modifier.navigationBarsPadding())
-                    .horizontalScroll(rowScroll)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
-                KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
-                keys.filter { it.first !in setOf("PgUp", "PgDn", "Home", "End") }
-                    .take(6)
-                    .forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
-                KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
-            }
-            if (rowScroll.maxValue > 0 && rowScroll.value < rowScroll.maxValue) {
-                Box(
-                    Modifier.align(Alignment.CenterEnd).width(18.dp).fillMaxHeight()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                listOf(Color.Transparent, MaterialTheme.colorScheme.background)
-                            )
-                        ),
-                )
-            }
-        }
-    } else {
-        val split = (keys.size + 1) / 2
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                KeyButton("Ctrl", active = ctrlArmed, haptics = haptics, onClick = onToggleCtrl)
-                KeyButton("Alt", active = altArmed, haptics = haptics, onClick = onToggleAlt)
-                KeyButton("片段", active = false, haptics = haptics, onClick = onOpenSnippets)
-                KeyButton("搜索", active = false, haptics = haptics, onClick = onOpenSearch)
-                keys.take(split).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
+                TerminalKeys.ROW1.forEach { k ->
+                    BarKeyButton(k.label, active = isActive(k), haptics = haptics, modifier = Modifier.weight(1f).height(44.dp)) { handle(k) }
+                }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                keys.drop(split).forEach { (label, seq) -> KeyButton(label, active = false, haptics = haptics, onClick = { onSpecial(seq) }) }
+                TerminalKeys.ROW2.forEach { k ->
+                    BarKeyButton(k.label, active = isActive(k), haptics = haptics, modifier = Modifier.weight(1f).height(44.dp)) { handle(k) }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TerminalKeys.singleRowKeys(extras.map { it.label }).forEach { k ->
+                    BarKeyButton(k.label, active = isActive(k), haptics = haptics, modifier = Modifier.height(40.dp)) { handle(k) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun KeyButton(label: String, active: Boolean, haptics: Boolean, onClick: () -> Unit) {
+private fun BarKeyButton(
+    label: String,
+    active: Boolean,
+    haptics: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val haptic = LocalHapticFeedback.current
     val cs = MaterialTheme.colorScheme
     val dark = com.yuy.ssh.ui.glass.LocalDarkScheme.current
     val glass = com.yuy.ssh.ui.glass.LocalGlassEnabled.current
-    val pill = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(12.dp)
     val bg = if (active) cs.primaryContainer
     else if (glass) com.yuy.ssh.ui.glass.Glass.surfaceTint(dark, false)
     else cs.surfaceVariant
     val fg = if (active) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (active) cs.primary.copy(alpha = 0.6f) else Color.White.copy(alpha = if (dark) 0.30f else 0.85f)
     Box(
-        modifier = Modifier.height(36.dp).clip(pill).background(bg).border(1.dp, borderColor, pill)
+        modifier = modifier
+            .clip(shape).background(bg).border(1.dp, borderColor, shape)
             .clickable {
                 if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                 onClick()
             }
-            .padding(horizontal = 7.dp),
+            .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontSize = if (label.length >= 5) 10.sp else 12.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
-
-@Composable
-private fun KeyOrderDialog(
-    keys: List<Pair<String, String>>,
-    onSave: (List<String>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var order by remember(keys) { mutableStateOf(keys.map { it.first }) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("键盘栏按键顺序") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                order.forEachIndexed { i, label ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = {
-                            if (i > 0) {
-                                val m = order.toMutableList()
-                                val t = m[i - 1]; m[i - 1] = m[i]; m[i] = t
-                                order = m
-                            }
-                        }, enabled = i > 0) { Text("↑") }
-                        TextButton(onClick = {
-                            if (i < order.lastIndex) {
-                                val m = order.toMutableList()
-                                val t = m[i + 1]; m[i + 1] = m[i]; m[i] = t
-                                order = m
-                            }
-                        }, enabled = i < order.lastIndex) { Text("↓") }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(order) }) { Text("保存") } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { order = SPEC_KEYS_DEFAULT }) { Text("恢复默认") }
-                TextButton(onClick = onDismiss) { Text("取消") }
-            }
-        },
-    )
-}
-
-private val SPEC_KEYS_DEFAULT: List<String> = SPECIAL_KEYS.map { it.first }
 
 @Composable
 private fun HostKeyDialog(
@@ -1277,4 +1350,56 @@ fun terminalImeExtraPadding(
     if (imeBottomPx <= 0) return 0.dp
     if (windowHeightPx > 0 && imeBottomPx > windowHeightPx * 4 / 5) return 0.dp
     return with(density) { (imeBottomPx - navBottomPx).coerceAtLeast(0).toDp() }
+}
+
+/** 1.13：「复制（整个会话）」文本选择页 —— 整个 scrollback 以可选文本呈现（系统选择手柄）。 */
+@Composable
+private fun SessionTextDialog(
+    text: String,
+    onDismiss: () -> Unit,
+    onCopy: (String) -> Unit,
+) {
+    var tvRef by remember { mutableStateOf<android.widget.TextView?>(null) }
+    val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择文本（整个会话）") },
+        text = {
+            androidx.compose.ui.viewinterop.AndroidView(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 420.dp),
+                factory = { ctx ->
+                    val tv = android.widget.TextView(ctx).apply {
+                        setTextIsSelectable(true)
+                        typeface = android.graphics.Typeface.MONOSPACE
+                        textSize = 11f
+                        setTextColor(textColor)
+                        setText(text, android.widget.TextView.BufferType.SPANNABLE)
+                        setPadding(8, 8, 8, 8)
+                    }
+                    android.widget.ScrollView(ctx).apply { addView(tv) }.also { tvRef = tv }
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val tv = tvRef
+                val a = tv?.selectionStart ?: -1
+                val b = tv?.selectionEnd ?: -1
+                val sel = if (a >= 0 && b > a && b <= text.length) text.substring(a, b) else null
+                onCopy(sel ?: text)
+            }) { Text("复制所选") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    tvRef?.let { tv ->
+                        (tv.text as? android.text.Spannable)?.let { sp ->
+                            android.text.Selection.setSelection(sp, 0, sp.length)
+                        }
+                    }
+                }) { Text("全选") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
 }

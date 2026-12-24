@@ -23,9 +23,11 @@ object SyncKinds {
     const val AUTH_IDENTITY = "authIdentity"
     const val CERTIFICATE = "certificate"
     const val PASSWORD = "password"
+    /** 1.13：分组（名称 + 手动顺序）。 */
+    const val GROUP = "group"
 
     val ALL = listOf(
-        CONNECTION, SNIPPET, KNOWN_HOST, PROXY, PORT_FORWARD,
+        CONNECTION, GROUP, SNIPPET, KNOWN_HOST, PROXY, PORT_FORWARD,
         IDENTITY, AUTH_IDENTITY, CERTIFICATE, PASSWORD,
     )
 
@@ -40,6 +42,7 @@ object SyncKinds {
         AUTH_IDENTITY -> "authIdentities"
         CERTIFICATE -> "certificates"
         PASSWORD -> "passwords"
+        GROUP -> "groups"
         else -> error("unknown kind $kind")
     }
 
@@ -53,12 +56,13 @@ object SyncKinds {
         AUTH_IDENTITY -> "身份"
         CERTIFICATE -> "证书"
         PASSWORD -> "密码"
+        GROUP -> "分组"
         else -> kind
     }
 
     /** 条目的稳定 key（按名字/自然主键；不依赖自增 id）。 */
     fun itemKey(kind: String, o: JSONObject): String = when (kind) {
-        CONNECTION, PROXY, IDENTITY, AUTH_IDENTITY, CERTIFICATE, PASSWORD -> o.optString("name")
+        CONNECTION, GROUP, PROXY, IDENTITY, AUTH_IDENTITY, CERTIFICATE, PASSWORD -> o.optString("name")
         SNIPPET -> o.optString("category") + "\u0000" + o.optString("title")
         KNOWN_HOST -> o.optString("host") + ":" + o.optInt("port") + ":" + o.optString("keyType")
         PORT_FORWARD -> listOf("connectionName", "type", "bindHost", "bindPort", "destHost", "destPort")
@@ -179,6 +183,8 @@ data class MergeResult(
  * - 两边相同 → 保留；
  * - 只有一边相对 base 变了 → 用变了的那边（删除也按「变了」传播，所以删掉的主机不会被旧设备复活）；
  * - 两边都变了且不同（含一边删一边改）→ 冲突，不自动决定，返回给用户选（本地覆盖 / 远程覆盖 / 保留两份）；
+ * - 例外（1.13）：主机/分组的「只差 sortOrder（手动顺序）」的冲突 → 按同步版本后写胜出，取远程（服务器上的版本比 base 新），不弹冲突；
+ *   删除仍按墓碑/一边删除规则，旧设备不会复活被删条目；
  * - 墓碑：记录删除，合并后仍存在同名条目的墓碑会被丢弃（重新创建同一台主机视为新意图）；
  * - 设置：按字段三路合并，两边都改同一字段时以本地为准（不弹冲突，避免调个主题也弹窗）。
  */
@@ -243,15 +249,23 @@ object SyncMerge {
                     lv == bv -> rv
                     rv == bv -> lv
                     else -> {
-                        conflicts += SyncConflict(
-                            kind, key,
-                            when {
-                                lv == null -> "本地删除，远程有改动"
-                                rv == null -> "远程删除，本地有改动"
-                                else -> "两边都修改"
-                            },
-                        )
-                        null
+                        val orderOnly = lv != null && rv != null && bv != null &&
+                            (kind == SyncKinds.CONNECTION || kind == SyncKinds.GROUP) &&
+                            stripOrder(lv) == stripOrder(rv) && stripOrder(lv) == stripOrder(bv)
+                        if (orderOnly) {
+                            // 顺序冲突：后写胜出（远程 payload 的 syncVersion 比 base 新）
+                            rv
+                        } else {
+                            conflicts += SyncConflict(
+                                kind, key,
+                                when {
+                                    lv == null -> "本地删除，远程有改动"
+                                    rv == null -> "远程删除，本地有改动"
+                                    else -> "两边都修改"
+                                },
+                            )
+                            null
+                        }
                     }
                 }
                 if (res != null) out[key] = res
@@ -269,6 +283,13 @@ object SyncMerge {
         val data = toBackupData(merged, mergedSettings)
         val localChanged = !sameSnapshot(local, SyncSnapshot(merged, mergedSettingsCanon))
         return MergeResult(data, localChanged, tombstones, conflicts)
+    }
+
+    /** 去掉 sortOrder 后的规范串：用于判断冲突是否「只差手动顺序」。 */
+    private fun stripOrder(canon: String): String {
+        val o = runCatching { JSONObject(canon) }.getOrNull() ?: return canon
+        o.remove("sortOrder")
+        return JsonCanon.of(o)
     }
 
     fun sameData(a: BackupData, b: BackupData): Boolean =
