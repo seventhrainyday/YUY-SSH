@@ -225,4 +225,94 @@ class CopyToolsTest {
         val r = TerminalCopyTools.wordBounds(s, s.indexOf("foo"))
         assertEquals("foo_bar-1", s.substring(r.first, r.last + 1))
     }
+
+    // ------------------------------------------------ 1.13.1 strict wrap rule (MOTD regression)
+
+    private fun pad(s: String, cols: Int) = s.padEnd(cols, ' ')
+
+    @Test
+    fun motd_sample_with_padded_rows_and_wrap_flags_keeps_lines_and_blank_lines() {
+        val cols = 40
+        val para = "The Alpine Wiki contains a lot of information about how to set up Alpine."
+        val chunks = para.chunked(cols)
+        require(chunks.size >= 2)
+        val lines = buildList {
+            add(pad("Welcome to Alpine!", cols))
+            add(pad("", cols))
+            chunks.forEach { add(pad(it, cols)) }
+            add(pad("", cols))
+            add(pad("setup-alpine", cols))
+            add(pad("demo@host:~$ echo hi", cols))
+            add(pad("hi", cols))
+        }
+        val wraps = buildList {
+            add(false); add(false)
+            chunks.forEachIndexed { i, _ -> add(i < chunks.lastIndex) }
+            add(false); add(false); add(false); add(false)
+        }
+        assertEquals(lines.size, wraps.size)
+        val expected = "Welcome to Alpine!\n" +
+            "\n" +
+            para + "\n" +
+            "\n" +
+            "setup-alpine\n" +
+            "demo@host:~$ echo hi\n" +
+            "hi"
+        assertEquals(expected, TerminalCopyTools.smartJoin(lines, cols, true, wraps))
+        // Same result with the heuristic (padded rows must not count as full width)
+        assertEquals(expected, TerminalCopyTools.smartJoin(lines, cols, true))
+        assertEquals(expected, TerminalCopyTools.smartJoin(lines, cols, true, emptyList()))
+    }
+
+    @Test
+    fun padded_short_lines_are_never_glued_even_if_raw_length_equals_cols() {
+        val cols = 20
+        val lines = listOf(pad("hi", cols), pad("there", cols), pad("", cols), pad("bye", cols))
+        assertEquals("hi\nthere\n\nbye", TerminalCopyTools.smartJoin(lines, cols, true))
+    }
+
+    @Test
+    fun prompt_line_keeps_newline_even_when_it_fills_the_width() {
+        val cols = 20
+        val prompt = "demo@host:~$ 1234567" // 20 chars, starts with prompt
+        assertEquals(cols, prompt.length)
+        val lines = listOf(prompt, "output")
+        assertEquals("$prompt\noutput", TerminalCopyTools.joinWrappedLines(lines, cols))
+    }
+
+    @Test
+    fun wrap_flag_joins_true_wrap_and_keeps_blank_and_short_lines() {
+        val lines = listOf("abcdefghij", "klm", "", "xyz")
+        val wraps = listOf(true, false, false, false)
+        assertEquals("abcdefghijklm\n\nxyz", TerminalCopyTools.joinWrappedLines(lines, cols = 10, wraps = wraps))
+    }
+
+    @Test
+    fun wrap_flag_true_with_blank_next_line_does_not_swallow_the_blank() {
+        val lines = listOf("abcdefghij", "", "x")
+        val wraps = listOf(true, false, false)
+        assertEquals("abcdefghij\n\nx", TerminalCopyTools.joinWrappedLines(lines, cols = 10, wraps = wraps))
+    }
+
+    @Test
+    fun all_false_wrap_flags_fall_back_to_width_heuristic() {
+        // 设备上 JNI 层目前不填 softWrapped（全 false）：必须退回「顶满列宽」启发式
+        val cols = 60
+        val l1 = pad("The programs included with the Debian GNU/Linux system are f", cols)
+        val l2 = pad("ree software;", cols)
+        val flags = listOf(false, false)
+        assertEquals("The programs included with the Debian GNU/Linux system are free software;",
+            TerminalCopyTools.joinWrappedLines(listOf(l1, l2), cols, flags))
+        // 短行/空行仍保留换行
+        val short = pad("hello", cols)
+        assertEquals("hello\nworld", TerminalCopyTools.joinWrappedLines(listOf(short, pad("world", cols)), cols, listOf(false, false)))
+        assertEquals("a\n\nb", TerminalCopyTools.joinWrappedLines(listOf("a", pad("", cols), "b"), cols, listOf(false, false, false)))
+    }
+
+    @Test
+    fun all_false_flags_still_keep_prompt_line_newline() {
+        val cols = 20
+        val prompt = "demo@host:~$ 1234567"
+        assertEquals("$prompt\noutput", TerminalCopyTools.joinWrappedLines(listOf(prompt, "output"), cols, listOf(false, false)))
+    }
 }

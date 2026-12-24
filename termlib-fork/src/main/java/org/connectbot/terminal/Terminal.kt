@@ -359,8 +359,6 @@ fun Terminal(
     onSelectionActiveChanged: ((Boolean) -> Unit)? = null,
     /** 1.7.3: "搜索选中文本" from the selection toolbar. */
     onSearchSelection: ((String) -> Unit)? = null,
-    /** 1.13: 长按菜单入口（提供时：长按 = 弹菜单，不再进入字符选区；双击选词/三击整行/选区手柄不变）。 */
-    onLongPressMenu: ((Offset) -> Unit)? = null,
     /** 1.7.3: smart-join (glue soft-wrapped lines) for copy actions. */
     smartJoinEnabled: Boolean = true,
     /** 1.7.3: called after a copy action inside the terminal (clipboard history / toast). */
@@ -412,7 +410,6 @@ fun Terminal(
         smartJoinEnabled = smartJoinEnabled,
         onTextCopied = onTextCopied,
         onPinchFontSize = onPinchFontSize,
-        onLongPressMenu = onLongPressMenu,
     )
 }
 
@@ -464,7 +461,6 @@ internal fun TerminalWithAccessibility(
     smartJoinEnabled: Boolean = true,
     onTextCopied: ((String) -> Unit)? = null,
     onPinchFontSize: ((Float) -> Unit)? = null,
-    onLongPressMenu: ((Offset) -> Unit)? = null,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -503,6 +499,14 @@ internal fun TerminalWithAccessibility(
                 val out = ArrayList<String>(snap.scrollback.size + snap.lines.size)
                 snap.scrollback.forEach { out.add(it.text) }
                 snap.lines.forEach { out.add(it.text) }
+                return out
+            }
+
+            override fun lineWraps(): List<Boolean> {
+                val snap = screenState.snapshot
+                val out = ArrayList<Boolean>(snap.scrollback.size + snap.lines.size)
+                snap.scrollback.forEach { out.add(it.softWrapped) }
+                snap.lines.forEach { out.add(it.softWrapped) }
                 return out
             }
 
@@ -833,6 +837,9 @@ internal fun TerminalWithAccessibility(
             override fun finishSelection() {
                 selectionManager.endSelection()
             }
+
+            override fun selectedText(): String =
+                selectionManager.getSelectedText(screenState.snapshot, screenState.scrollbackPosition)
 
             override fun copySelection(): String {
                 val text = selectionManager.getSelectedText(screenState.snapshot, screenState.scrollbackPosition)
@@ -1398,12 +1405,8 @@ internal fun TerminalWithAccessibility(
                                     !gestureEnded
                                 ) {
                                     longPressDetected = true
-                                    if (onLongPressMenu != null) {
-                                        // 1.13：长按只弹菜单；选区改用双击（选词）/三击（整行）+ 手柄
-                                        gestureType = GestureType.Scroll
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onLongPressMenu.invoke(down.position)
-                                    } else {
+                                    // 1.13.1：长按始终进入选区模式（双手柄 + 放大镜 + 拖到边缘自动滚动），
+                                    // 不再被菜单拦截；菜单入口在选区工具栏的「菜单」里。
                                     gestureType = GestureType.Selection
 
                                     // Start selection
@@ -1429,7 +1432,6 @@ internal fun TerminalWithAccessibility(
                                     magnifierTargetPosition = target
                                     onAutoScroll = { if (selectionManager.isSelecting) selectAt(autoScrollPointer, android.os.SystemClock.uptimeMillis()) }
                                     startAutoScroll()
-                                    }
                                 }
                             }
                         } else {
@@ -2054,7 +2056,10 @@ internal fun TerminalWithAccessibility(
                                     onClick = {
                                         overflowMenuExpanded = false
                                         val snap = screenState.snapshot
-                                        val text = TerminalCopyTools.smartJoin(snap.lines.map { it.text }, snap.cols, smartJoinEnabled)
+                                        val text = TerminalCopyTools.smartJoin(
+                                            snap.lines.map { it.text }, snap.cols, smartJoinEnabled,
+                                            snap.lines.map { it.softWrapped },
+                                        )
                                         if (text.isNotBlank()) {
                                             clipboardManager.setText(AnnotatedString(text))
                                             onTextCopied?.invoke(text)
@@ -2069,7 +2074,8 @@ internal fun TerminalWithAccessibility(
                                         overflowMenuExpanded = false
                                         val snap = screenState.snapshot
                                         val all = snap.scrollback.map { it.text } + snap.lines.map { it.text }
-                                        val text = TerminalCopyTools.smartJoin(all, snap.cols, smartJoinEnabled)
+                                        val allWraps = snap.scrollback.map { it.softWrapped } + snap.lines.map { it.softWrapped }
+                                        val text = TerminalCopyTools.smartJoin(all, snap.cols, smartJoinEnabled, allWraps)
                                         if (text.isNotBlank()) {
                                             clipboardManager.setText(AnnotatedString(text))
                                             onTextCopied?.invoke(text)
@@ -2088,7 +2094,10 @@ internal fun TerminalWithAccessibility(
                                         val text = if (out != null) {
                                             TerminalCopyTools.smartJoin(out.split("\n"), snap.cols, smartJoinEnabled)
                                         } else {
-                                            TerminalCopyTools.smartJoin(snap.lines.map { it.text }, snap.cols, smartJoinEnabled)
+                                            TerminalCopyTools.smartJoin(
+                                                snap.lines.map { it.text }, snap.cols, smartJoinEnabled,
+                                                snap.lines.map { it.softWrapped },
+                                            )
                                         }
                                         clipboardManager.setText(AnnotatedString(text))
                                         onTextCopied?.invoke(text)

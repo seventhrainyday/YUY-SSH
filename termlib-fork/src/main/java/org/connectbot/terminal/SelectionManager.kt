@@ -85,6 +85,12 @@ interface SelectionController {
     fun finishSelection()
 
     /**
+     * Selected text without side effects (no clipboard write, selection stays active).
+     * Uses the same soft-wrap join rules as [copySelection].
+     */
+    fun selectedText(): String = copySelection()
+
+    /**
      * Copy the selected text to clipboard and clear the selection.
      * @return The selected text, or empty string if no selection
      */

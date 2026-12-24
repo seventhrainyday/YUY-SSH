@@ -9,6 +9,13 @@ interface TerminalSearchBridge {
     /** All retained lines (scrollback + current screen), oldest first. */
     fun lineTexts(): List<String>
 
+    /**
+     * Per-line soft-wrap flags matching [lineTexts] order: `true` when that physical line
+     * wrapped into the next one (no hard newline). Empty list = unknown (fall back to the
+     * column-width heuristic in TerminalCopyTools.joinWrappedLines).
+     */
+    fun lineWraps(): List<Boolean> = emptyList()
+
     /** Number of scrollback (history) lines above the visible screen. */
     val scrollbackSize: Int
 

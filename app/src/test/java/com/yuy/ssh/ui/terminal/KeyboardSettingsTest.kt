@@ -29,4 +29,13 @@ class KeyboardSettingsTest {
         assertTrue(s.keyboardTwoRows.value)
         assertEquals(emptyList<String>(), s.keyboardKeyOrder.value)
     }
+
+    @Test
+    fun existing_user_who_chose_single_row_keeps_the_choice() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = ctx.getSharedPreferences("yuy_settings", Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean("keyboard_two_rows", false).apply()
+        val s = AppSettings(ctx)
+        org.junit.Assert.assertFalse("已手动改过布局的用户不应被覆盖", s.keyboardTwoRows.value)
+    }
 }

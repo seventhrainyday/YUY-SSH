@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // 1.13：可用 -PfakeVersionCode/-PfakeVersionName 构建「旧版本」测试包，验证检查更新流程（发布包不要带）
-        versionCode = (project.findProperty("fakeVersionCode") as String?)?.toIntOrNull() ?: 44
-        versionName = (project.findProperty("fakeVersionName") as String?) ?: "1.13.0"
+        versionCode = (project.findProperty("fakeVersionCode") as String?)?.toIntOrNull() ?: 45
+        versionName = (project.findProperty("fakeVersionName") as String?) ?: "1.13.1"
         vectorDrawables { useSupportLibrary = true }
     }
 

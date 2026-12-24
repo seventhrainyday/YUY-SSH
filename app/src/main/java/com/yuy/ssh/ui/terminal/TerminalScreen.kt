@@ -171,10 +171,10 @@ fun TerminalScreen(
     // 1.7.3: copy enhancements state
     var selectionActive by remember { mutableStateOf(false) }
     var selectionController by remember { mutableStateOf<SelectionController?>(null) }
+    var selectionMenuOpen by remember { mutableStateOf(false) }
     var clipboardHistoryOpen by remember { mutableStateOf(false) }
     var pendingPasteConfirm by remember { mutableStateOf<String?>(null) }
-    // 1.13：长按菜单 + 文本选择页 + 保存/分享副本
-    var longPressMenu by remember { mutableStateOf(false) }
+    // 1.13：文本选择页 + 保存/分享副本（长按进入选区，菜单在选区工具栏里）
     var sessionTextOpen by remember { mutableStateOf(false) }
     var pendingSaveText by remember { mutableStateOf<String?>(null) }
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -194,13 +194,15 @@ fun TerminalScreen(
 
     fun copyScreenText() {
         val b = searchBridge ?: return
-        val text = TerminalCopyTools.smartJoin(b.lineTexts().takeLast(b.rows), b.cols, smartJoin)
+        val text = TerminalCopyTools.smartJoin(
+            b.lineTexts().takeLast(b.rows), b.cols, smartJoin, b.lineWraps().takeLast(b.rows),
+        )
         if (text.isNotBlank()) doCopyText(text, "已复制当前屏")
     }
 
     fun copyAllText() {
         val b = searchBridge ?: return
-        val text = TerminalCopyTools.smartJoin(b.lineTexts(), b.cols, smartJoin)
+        val text = TerminalCopyTools.smartJoin(b.lineTexts(), b.cols, smartJoin, b.lineWraps())
         if (text.isNotBlank()) doCopyText(text, "已复制全部 scrollback")
     }
 
@@ -211,12 +213,15 @@ fun TerminalScreen(
         if (out != null) {
             doCopyText(TerminalCopyTools.smartJoin(out.split("\n"), b.cols, smartJoin), "已复制上一条命令输出")
         } else {
-            doCopyText(TerminalCopyTools.smartJoin(all.takeLast(b.rows), b.cols, smartJoin), "未识别到提示符，已复制当前屏")
+            doCopyText(
+                TerminalCopyTools.smartJoin(all.takeLast(b.rows), b.cols, smartJoin, b.lineWraps().takeLast(b.rows)),
+                "未识别到提示符，已复制当前屏",
+            )
         }
     }
 
     fun sessionTextAll(): String =
-        searchBridge?.let { TerminalCopyTools.smartJoin(it.lineTexts(), it.cols, smartJoin) } ?: ""
+        searchBridge?.let { TerminalCopyTools.smartJoin(it.lineTexts(), it.cols, smartJoin, it.lineWraps()) } ?: ""
 
     val saveCopyLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
@@ -244,8 +249,7 @@ fun TerminalScreen(
         runCatching { saveCopyLauncher.launch("yuy-session-$stamp.txt") }
     }
 
-    fun shareSessionCopy() {
-        val t = sessionTextAll()
+    fun shareText(t: String, title: String) {
         if (t.isBlank()) { Toast.makeText(toastCtx, "终端内容为空", Toast.LENGTH_SHORT).show(); return }
         uiScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
@@ -260,14 +264,23 @@ fun TerminalScreen(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    runCatching { toastCtx.startActivity(Intent.createChooser(send, "分享会话副本")) }
+                    runCatching { toastCtx.startActivity(Intent.createChooser(send, title)) }
                 }
             }
         }
     }
 
+    fun shareSessionCopy() = shareText(sessionTextAll(), "分享会话副本")
+
+
     fun pasteIntoTeminal(text: String) {
         if (text.contains('\n')) pendingPasteConfirm = text else viewModel.sendText(text)
+    }
+
+    fun pasteFromClipboard() {
+        val clip = clipboardMgr.getText()?.text.orEmpty()
+        if (clip.isEmpty()) Toast.makeText(toastCtx, "剪贴板为空", Toast.LENGTH_SHORT).show()
+        else pasteIntoTeminal(clip)
     }
 
     val extraKeys = remember(keyboardKeyOrder) { TerminalKeys.extras(keyboardKeyOrder) }
@@ -497,21 +510,79 @@ fun TerminalScreen(
             }
         }
 
-        // ---- 1.7.3: selection mode banner ----
+        // ---- 1.13.1: selection toolbar（长按进入选区后出现：复制 / 全选 / 分享 / 菜单）----
         if (selectionActive) {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "选区模式：终端已暂停自动滚动",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { selectionController?.clearSelection() }) { Text("关闭") }
+                val toolbarActions = SelectionToolbarModel.actions
+                TextButton(onClick = {
+                    val text = selectionController?.selectedText().orEmpty()
+                    if (text.isNotEmpty()) doCopyText(text, "已复制选区")
+                    selectionController?.clearSelection()
+                }) { Text(toolbarActions[0], style = MaterialTheme.typography.labelMedium) }
+                TextButton(onClick = { selectionController?.selectAll() }) {
+                    Text(toolbarActions[1], style = MaterialTheme.typography.labelMedium)
+                }
+                TextButton(onClick = {
+                    val text = selectionController?.selectedText().orEmpty()
+                    if (text.isNotEmpty()) {
+                        shareText(text, "分享选区")
+                        selectionController?.clearSelection()
+                    }
+                }) { Text(toolbarActions[2], style = MaterialTheme.typography.labelMedium) }
+                Box {
+                    TextButton(onClick = { selectionMenuOpen = true }) {
+                        Text(toolbarActions[3] + " ▾", style = MaterialTheme.typography.labelMedium)
+                    }
+                    DropdownMenu(expanded = selectionMenuOpen, onDismissRequest = { selectionMenuOpen = false }) {
+                        val menuItems = SelectionToolbarModel.menuActions
+                        DropdownMenuItem(
+                            text = { Text(menuItems[0]) },
+                            onClick = {
+                                selectionMenuOpen = false
+                                sessionTextOpen = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(menuItems[1]) },
+                            onClick = {
+                                selectionMenuOpen = false
+                                selectionController?.clearSelection()
+                                pasteFromClipboard()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(menuItems[2] + "…") },
+                            onClick = {
+                                selectionMenuOpen = false
+                                saveSessionCopy()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(SelectionToolbarModel.keepScreenOnLabel(keepScreenOn)) },
+                            onClick = {
+                                selectionMenuOpen = false
+                                viewModel.setKeepScreenOn(!keepScreenOn)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(menuItems[4]) },
+                            onClick = {
+                                selectionMenuOpen = false
+                                activeId?.let { viewModel.clearTerminal(it) }
+                                selectionController?.clearSelection()
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { selectionController?.clearSelection() }, modifier = Modifier.size(36.dp)) {
+                    Text("✕", style = MaterialTheme.typography.labelLarge)
+                }
             }
             BackHandler(enabled = selectionActive) { selectionController?.clearSelection() }
         }
@@ -588,7 +659,6 @@ fun TerminalScreen(
                 smartJoinEnabled = smartJoin,
                 onTextCopied = { viewModel.recordClipboard(it) },
                 onPinchFontSize = { viewModel.setTerminalFontSp(it) },
-                onLongPressMenu = { longPressMenu = true },
             )
             val mouseId = activeId
             if (mouseMode && mouseId != null) {
@@ -655,7 +725,6 @@ fun TerminalScreen(
                             cursorColor = termTheme.cursor,
                             keyboardEnabled = false,
                             showSoftKeyboard = false,
-                            onLongPressMenu = { longPressMenu = true },
                         )
                         Box(Modifier.matchParentSize().clickable { viewModel.setActive(secondSession.id) })
                     }
@@ -784,43 +853,6 @@ fun TerminalScreen(
     }
 
     // 1.7.3: multi-line paste confirmation (single-line pastes go straight through)
-    // 1.13：长按菜单
-    if (longPressMenu) {
-        AlertDialog(
-            onDismissRequest = { longPressMenu = false },
-            title = { Text("终端操作") },
-            text = {
-                Column {
-                    val items: List<Pair<String, () -> Unit>> = listOf(
-                        "复制（从屏幕）" to { copyScreenText() },
-                        "复制（整个会话）…" to {
-                            sessionTextOpen = true
-                        },
-                        "粘贴" to {
-                            val clip = clipboardMgr.getText()?.text.orEmpty()
-                            if (clip.isEmpty()) Toast.makeText(toastCtx, "剪贴板为空", Toast.LENGTH_SHORT).show()
-                            else pasteIntoTeminal(clip)
-                        },
-                        "保存副本…" to { saveSessionCopy() },
-                        "分享副本" to { shareSessionCopy() },
-                        (if (keepScreenOn) "保持屏幕常亮：关" else "保持屏幕常亮：开") to { viewModel.setKeepScreenOn(!keepScreenOn) },
-                        "清除" to { activeId?.let { viewModel.clearTerminal(it) } },
-                    )
-                    items.forEach { (label, action) ->
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                longPressMenu = false
-                                action()
-                            }.padding(vertical = 10.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { longPressMenu = false }) { Text("关闭") } },
-        )
-    }
     if (sessionTextOpen) {
         SessionTextDialog(
             text = sessionTextAll(),
@@ -1235,6 +1267,7 @@ private fun BarKeyButton(
     val borderColor = if (active) cs.primary.copy(alpha = 0.6f) else Color.White.copy(alpha = if (dark) 0.30f else 0.85f)
     Box(
         modifier = modifier
+            .widthIn(min = 40.dp)
             .clip(shape).background(bg).border(1.dp, borderColor, shape)
             .clickable {
                 if (haptics) runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }

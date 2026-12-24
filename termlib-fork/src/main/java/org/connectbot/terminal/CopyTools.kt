@@ -70,25 +70,38 @@ object TerminalCopyTools {
     // ---------------------------------------------------------------- wrapped lines
 
     /**
-     * Join physical lines back into logical lines.
-     * A line whose raw length reaches [cols] is considered soft-wrapped and joined with the
-     * next line without a newline; otherwise a newline is emitted.
-     * Trailing whitespace on every physical line is trimmed.
+     * Join physical lines back into logical lines (1.13.1 strict rule).
+     *
+     * A line is glued to the next one **only** when it really soft-wrapped:
+     *  - when [wraps] (per-line softWrapped flags from the terminal emulator) is supplied,
+     *    matches [lines] and contains at least one `true`, only `wraps[i] == true` lines are
+     *    glued (authoritative; all-false lists are treated as "flags unavailable");
+     *  - otherwise the heuristic is: the line's trimmed content fills the full [cols]
+     *    (last column has a non-blank char), it is not a shell prompt line, and the next
+     *    line is non-blank and not a prompt line.
+     * Blank lines, short lines (including lines padded with trailing spaces to [cols]) and
+     * prompt lines always keep their newline. Trailing whitespace per physical line is trimmed.
      */
-    fun joinWrappedLines(lines: List<String>, cols: Int): String {
+    fun joinWrappedLines(lines: List<String>, cols: Int, wraps: List<Boolean>? = null): String {
         if (lines.isEmpty()) return ""
+        val clean = lines.map { stripAnsi(it).trimEnd() }
+        val flags = wraps?.takeIf { it.size == clean.size }
+        // 有些构建的 JNI 层不填充 softWrapped（全 false）→ 这时退回列宽启发式；
+        // 只有至少有一个 true 时才把 flags 当权威（false 即硬换行）。
+        val useFlags = flags != null && flags.any { it }
         val out = StringBuilder()
-        var i = 0
-        while (i < lines.size) {
-            out.append(lines[i].trimEnd())
-            var cur = lines[i]
-            while (cols > 0 && cur.length >= cols && i + 1 < lines.size) {
-                i++
-                cur = lines[i]
-                out.append(cur.trimEnd())
+        for (i in clean.indices) {
+            val cur = clean[i]
+            out.append(cur)
+            if (i == clean.size - 1) break
+            val next = clean[i + 1]
+            val wrapped = if (useFlags) {
+                flags!![i]
+            } else {
+                cols > 0 && cur.length >= cols && !isPromptLine(cur)
             }
-            if (i + 1 < lines.size) out.append('\n')
-            i++
+            val join = wrapped && cur.isNotEmpty() && next.isNotEmpty() && !isPromptLine(next)
+            if (!join) out.append('\n')
         }
         return out.toString()
     }
@@ -101,9 +114,18 @@ object TerminalCopyTools {
      * Standard copy cleanup: strip ANSI, then (when [smartJoin]) glue soft-wrapped lines
      * back together using the column-width heuristic, otherwise trim line ends only.
      */
-    fun smartJoin(lines: List<String>, cols: Int, smartJoin: Boolean): String {
+    fun smartJoin(
+        lines: List<String>,
+        cols: Int,
+        smartJoin: Boolean,
+        wraps: List<Boolean>? = null,
+    ): String {
         val clean = lines.map { stripAnsi(it) }
-        return if (smartJoin) joinWrappedLines(clean, cols) else trimLineEnds(clean.joinToString("\n"))
+        return if (smartJoin) {
+            joinWrappedLines(clean, cols, wraps)
+        } else {
+            trimLineEnds(clean.joinToString("\n"))
+        }
     }
 
     // ---------------------------------------------------------------- prompt splitting

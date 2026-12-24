@@ -604,3 +604,67 @@ Redroid 实测：长按终端 → `终端操作` 菜单 7 项（`1.13.0-longpres
 
 Redroid 实测：设置→恢复默认键盘栏 → 终端：附加键行（ALT/PgUp/F1）+ 两行大键（命令 ESC TAB ↑ HOME END / CTRL CTRL+C ← ↓ → 输入），**系统键盘弹出时键盘栏完整在键盘上方**（`1.13.0-kb-two-rows.png`）；自定义对话框加 ALT/PgUp/F1 并保存（`1.13.0-kb-custom-dialog.png`、`1.13.0-kb-settings.png`）；终端里 `sleep` 后点 CTRL+C → 输出 `^C` 回到 `$`（`1.13.0-ctrlc.png`）；点 CTRL 点亮粘滞态（`1.13.0-ctrl-armed.png`）。
 局限：粘滞 CTRL + 字母组合只验证了点亮态与 CTRL+C 直达，未用软键盘逐键验证 Ctrl+字母；「输入」按钮的显隐切换在设备上确认了 IME 在栏上方正常（开关按钮本身未单独截图）。
+
+
+## 23. 1.13.1（code 45）：三件真机反馈修复（文本选择换行 / 键盘栏默认双行 / 长按选区回归）
+
+### 23.1 文本选择页换行丢失（P0）
+
+根因（实测确认）：`TerminalCopyTools.joinWrappedLines` 用**原始行长**（`cur.length >= cols`，行字符串被空格补齐到 cols，所以每行都「长度 == cols」）判定折行 → 除最后一行外全部被拼成一段；空行（trim 后为空）也被并入。另：`TerminalSearchBridge` 没有暴露每行 `softWrapped` 标志，且本机 JNI 层实测 `softWrapped` **全为 false**（logcat `YuyJoin flags=000…`），不能只信标志。
+
+修复（严格规则，三处共用 `smartJoin`）：
+- `joinWrappedLines(lines, cols, wraps?)`：先 `stripAnsi` + `trimEnd` 再判断。
+  - `wraps` 与行数一致且**至少有一个 true** 时以 `wraps[i]` 为权威（true 才拼接；false 即硬换行）；
+  - 否则（包括全 false = 标志不可用）退回列宽启发式：`trim 后长度 >= cols`（最后一列有非空字符）且该行不是提示符行，且下一行非空且不是提示符行，才拼接；
+  - 空行、短行（含用空格补满 cols 的短行）、提示符行一律保留换行。
+- `TerminalSearchBridge.lineWraps(): List<Boolean>`（默认空实现）+ Terminal 快照实现；`TerminalScreen` 的复制当前屏 / 复制整个 scrollback / 会话文本 / 选区（`SelectionManager.getSelectedText` 原本就按 `softWrapped` 处理）共用同一规则；`Terminal.kt` 内置复制菜单同样传 flags。
+- 单测：`CopyToolsTest` +7（新增 5 例：MOTD 样例含空行+折行+短行+提示符、补空格短行不拼、提示符满宽不拼、flags 真折行拼接、flags=true 遇空行不吞空行；全 false flags 回落启发式 2 例）；共 32 例。
+
+Redroid 实测（1.13.1，60 列终端）：在终端打印 `Welcome to Alpine!` + 空行 + 200+ 字符段落 + 空行 + `setup-alpine` + `AFTER_MARKER`，长按选区 → 工具栏「菜单 ▾」→「复制（整个会话）」，选择文本页文本：
+```
+The programs included with the Debian GNU/Linux system are free software;
+the exact distribution terms for each program are described
+in the
+individual files in /usr/share/doc/*/copyright.
+
+Debian GNU/Linux comes with ABSOLUTELY NO WARRANTY, to the extent
+permitted by applicable law.
+$ echo V2VsY29tZSB0byBB... (整条折行的 base64 命令合并成一行) ... | base64 -d; echo AFTER_MARKER
+Welcome to Alpine!
+
+The Alpine Wiki contains a lot of information about how to set up Alpine Linux including networking, package management, user accounts and services. Read the documentation before you continue.
+
+setup-alpine
+AFTER_MARKER
+$
+```
+即：真折行（顶满 60 列、末列非空）合并；`described` / `extent` 行末为空格（末列为空）不合并，按「仅末列非空才拼」规则保留换行；空行与提示符行完整保留。截图 `1.13.1-select-page-fixed.png`、终端现场 `1.13.1-motd-terminal.png`。
+局限：`softWrapped` 由 JNI 提供但目前全 false，所以走的是列宽启发式（与用户规则一致）；「硬换行恰好落满列宽」的极端输出会被误拼（概率极低）。
+
+### 23.2 键盘栏默认双行
+
+- 默认值已是双行（`AppSettings` `K_KB2` 默认 `true`，仅 `setKeyboardTwoRows` 时写入；老用户手动关过则保留其 `false`）。
+- 「没改过」升级用户不写盘 → 保持默认双行；单行按钮加 `widthIn(min = 40.dp)`。
+- 新增单测：`KeyboardSettingsTest.existing_user_who_chose_single_row_keeps_the_choice`（预置 `keyboard_two_rows=false` → false 保留）；默认双行用例已在 1.13.0 加。
+- Redroid 实测：
+  - 全新状态（`pm clear com.yuy.ssh` 后）：设置页「键盘栏两行（大键，默认）」「自定义键盘栏按键：默认（无附加键）」（`1.13.1-fresh-settings-kb.png`）；重建一台密钥认证主机（`alpine-key` 127.0.0.1:22025）打开终端 → 默认就是两行大键 **命令 ESC TAB ↑ HOME END / CTRL CTRL+C ← ↓ → 输入**，无附加键行（`1.13.1-fresh-terminal.png`）。
+  - 关闭「键盘栏两行」→ 终端单行栏：dump 每个按键的点击盒（父节点 bounds）：命令/CTRL/ESC/TAB/←/↓/↑/→ **全部 88px = 44.0dp ≥ 40dp**（320dpi，1dp=2px），截图 `1.13.1-single-row-terminal.png`。
+- 说明：为验证全新安装执行了 `pm clear`，清空后 AndroidKeyStore 密钥被系统删除，恢复的 `pm clear` 前数据备份里的密文无法解密（launch 时 `AEADBadTagException` 崩溃）——这是「移除密钥后恢复旧数据库」的既有边界（非本次改动），已如实记录，未在本次修改。
+
+### 23.3 长按选区回归修复
+
+- termlib `Terminal` 移除 `onLongPressMenu` 拦截：长按始终进入 `GestureType.Selection`（`selectionManager.startSelection` + `showMagnifier = true` + `onAutoScroll`/`startAutoScroll` 边缘自动滚动）；双击选词（`SelectionMode.WORD`）/三击选行（`SelectionMode.LINE`）路径保留。
+- `SelectionController` 新增 `selectedText()`（不写剪贴板、不清选区），供工具栏"复制/分享"取文；`SelectionManager.getSelectedText` 本身按 `softWrapped` 处理折行，与复制规则一致。
+- `TerminalScreen`：选区出现时显示工具栏 **复制 / 全选 / 分享 / 菜单 ▾ / ✕**（`SelectionToolbarModel` 纯模型），「菜单」展开：`复制（整个会话）` / `粘贴` / `保存副本…` / `保持屏幕常亮：开|关` / `清除`；原「长按直接弹 7 项菜单」已删除。
+- 回归测试：`LongPressSelectionRegressionTest` 5 例（工具栏 4 键 + 菜单 5 项；`Terminal.kt` 源码契约：无 `onLongPressMenu`、长按块含 `Selection` + `startSelection` + `showMagnifier=true` + `startAutoScroll/onAutoScroll`；双击/三击路径仍在；`TerminalScreen` 无 `longPressMenu` 状态/对话框且用 `SelectionToolbarModel`；四类复制路径都传 `lineWraps()`）。另 `CopyToolsTest` 32 例。
+- Redroid 实测（`alpine-key` 终端，60×11）：
+  - 长按约 0.9s 出现放大镜（`1.13.1-lp-magnifier.png`）；
+  - 按住拖向顶部边缘：选区高亮扩展、视图自动滚动、出现白色手柄（`1.13.1-lp-crossscreen.png`）；
+  - 松手后顶部出现绿色选区工具栏：复制 / 全选 / 分享 / 菜单 ▾ / ✕，文本保持高亮、手柄可见（`1.13.1-lp-toolbar.png`）；
+  - 点「菜单 ▾」展开：复制（整个会话）/ 粘贴 / 保存副本… / 保持屏幕常亮：开 / 清除（`1.13.1-lp-menu.png`）；
+  - 点「复制（整个会话）」→ 选择文本页（见 23.1）。
+- 局限：工具栏的「粘贴/保存副本/保持常亮/清除/分享」按钮代码路径与 1.13.0 相同，本轮未逐个截图；「复制选区」按钮未单独截图（文字内容已由选择文本页验证）。
+
+### 23.4 单测与发版前置（1.13.1）
+- 单测 **282 例全部通过**（1.13.0 为 269 例；本轮 +13：`CopyToolsTest` +7、`LongPressSelectionRegressionTest` 5、`KeyboardSettingsTest` +1）。其中 1.13.0 已知偶发的 `ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 本轮全量通过。
+- 发版前置：5 个 release APK（01:30 构建，versionCode 45 / versionName 1.13.1）`apksigner verify` 通过，证书 SHA-256 `dcf53b0b…13369` 同 §19；Redroid `adb install -r` 覆盖安装成功（1.13.0(44) → 1.13.1(45)）。
