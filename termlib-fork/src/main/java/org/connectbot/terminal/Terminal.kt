@@ -365,6 +365,8 @@ fun Terminal(
     onTextCopied: ((String) -> Unit)? = null,
     /** 1.7.5: pinch-to-zoom finished — report the target font size (sp) so it can be persisted. */
     onPinchFontSize: ((Float) -> Unit)? = null,
+    /** 1.13.2:「复制整个会话（选择文本）」入口请求（由宿主打开文本选择页）。 */
+    onSessionTextRequested: (() -> Unit)? = null,
 ) {
     if (LocalInspectionMode.current) {
         TerminalPreview(modifier, backgroundColor, foregroundColor)
@@ -410,6 +412,7 @@ fun Terminal(
         smartJoinEnabled = smartJoinEnabled,
         onTextCopied = onTextCopied,
         onPinchFontSize = onPinchFontSize,
+        onSessionTextRequested = onSessionTextRequested,
     )
 }
 
@@ -461,6 +464,7 @@ internal fun TerminalWithAccessibility(
     smartJoinEnabled: Boolean = true,
     onTextCopied: ((String) -> Unit)? = null,
     onPinchFontSize: ((Float) -> Unit)? = null,
+    onSessionTextRequested: (() -> Unit)? = null,
 ) {
     if (terminalEmulator !is TerminalEmulatorImpl) {
         Box(
@@ -2069,7 +2073,7 @@ internal fun TerminalWithAccessibility(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("复制全部 scrollback") },
+                                    text = { Text("复制全部会话") },
                                     onClick = {
                                         overflowMenuExpanded = false
                                         val snap = screenState.snapshot
@@ -2079,11 +2083,20 @@ internal fun TerminalWithAccessibility(
                                         if (text.isNotBlank()) {
                                             clipboardManager.setText(AnnotatedString(text))
                                             onTextCopied?.invoke(text)
-                                            android.widget.Toast.makeText(context, "已复制全部 scrollback", android.widget.Toast.LENGTH_SHORT).show()
+                                            android.widget.Toast.makeText(context, "已复制全部会话", android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                         selectionManager.clearSelection()
                                     },
                                 )
+                                if (onSessionTextRequested != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("复制整个会话（选择文本）") },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            onSessionTextRequested.invoke()
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("复制上一条命令输出") },
                                     onClick = {

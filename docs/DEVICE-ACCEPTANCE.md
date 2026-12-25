@@ -668,3 +668,22 @@ $
 ### 23.4 单测与发版前置（1.13.1）
 - 单测 **282 例全部通过**（1.13.0 为 269 例；本轮 +13：`CopyToolsTest` +7、`LongPressSelectionRegressionTest` 5、`KeyboardSettingsTest` +1）。其中 1.13.0 已知偶发的 `ForwardIntegrationTest.dynamic_socks5_forward_relays_through_ssh` 本轮全量通过。
 - 发版前置：5 个 release APK（01:30 构建，versionCode 45 / versionName 1.13.1）`apksigner verify` 通过，证书 SHA-256 `dcf53b0b…13369` 同 §19；Redroid `adb install -r` 覆盖安装成功（1.13.0(44) → 1.13.1(45)）。
+
+
+## 24. 1.13.2（code 46）：恢复「复制整个会话（选择文本）」入口 + 命名统一
+
+改动：
+- 终端 ⋮ 菜单（`TerminalScreen`）：`复制当前屏` / **`复制全部会话`**（原「复制全部 scrollback」，直接复制）/ **`复制整个会话（选择文本）`**（紧跟其后，打开原 `SessionTextDialog`：整个 scrollback 可选文本 + 系统手柄 + 底部 取消/全选/复制所选）/ `复制上一条命令输出`。toast 改为「已复制全部会话」。
+- 选区工具栏「菜单 ▾」：`复制整个会话（选择文本）` / `复制全部会话` / `粘贴` / `保存副本…` / `保持屏幕常亮：开|关` / `清除`（`SelectionToolbarModel.menuActions` 同步更新，6 项）。
+- termlib `Terminal` 内置溢出菜单同步：`复制全部会话` + 可选 `onSessionTextRequested` 回调驱动的 `复制整个会话（选择文本）`；`TerminalScreen` 两个 `Terminal` 调用都传 `onSessionTextRequested = { sessionTextOpen = true }`。
+- 菜单文案不再含英文 `scrollback`。
+- 选择文本页仍走 1.13.1 折行规则（`smartJoin(..., lineWraps())`，只拼真折行、空行短行提示符保留换行）。
+- 回归单测（`LongPressSelectionRegressionTest` 5→7 例）：⋮ 菜单含「复制全部会话」+「复制整个会话（选择文本）」且后者紧随其后、点击设 `sessionTextOpen = true`；源码不再含 `复制全部 scrollback` / `已复制全部 scrollback`；选区工具栏菜单模型与 termlib 菜单均含两项、含 `onSessionTextRequested`、选择页仍传 `lineWraps()`。
+
+Redroid 实测（1.13.2 / code 46，alpine-key 主机 60×11 终端）：
+- 终端打印 MOTD 样例后打开 ⋮ 菜单：`文件 (SFTP)` / `命令片段` / `搜索` / `复制当前屏` / **`复制全部会话`** / **`复制整个会话（选择文本）`** / `复制上一条命令输出` / `剪贴板历史…` …（`1.13.2-overflow-menu.png`）。
+- 点「复制整个会话（选择文本）」→ 打开 `选择文本（整个会话）` 页，内容与 1.13.1 验证一致：`...are free software;` 合并、base64 折行命令合并为一行、`Welcome to Alpine!` + 空行 + 整段 Wiki 文本 + 空行 + `setup-alpine` + `AFTER_MARKER` + `$` 逐行对齐（`1.13.2-select-page-from-menu.png`、终端现场 `1.13.2-terminal-motd.png`）。
+- 长按选区 → 工具栏「菜单 ▾」：`复制整个会话（选择文本）` / `复制全部会话` / `粘贴` / `保存副本…` / `保持屏幕常亮：开` / `清除`（`1.13.2-selection-menu.png`）。
+
+单测与发版前置：**284 例全过**（+2）；期间发现 `/tmp/yuy-ca-test` 夹具证书 12-24 19:11 过期导致 `CertAuthRealSshdTest` 认证失败，已用 `ssh-keygen -s ca -I yuy-test -n hermes -V +365d id_user.pub` 重签（有效至 2027-12-25）后通过（非代码问题）。5 个 release APK（03:01 构建，versionCode 46 / 1.13.2）apksigner 通过，Redroid 1.13.1→1.13.2 覆盖安装成功。
+局限：⋮ 菜单里「复制全部会话」与选区菜单里该项未单独抓 toast 截图（文案已由源码回归断言）；⋮ 菜单其余项行为未变。

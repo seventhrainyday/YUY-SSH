@@ -20,7 +20,7 @@ class LongPressSelectionRegressionTest {
     fun selection_toolbar_has_four_actions_and_five_menu_items() {
         assertEquals(listOf("复制", "全选", "分享", "菜单"), SelectionToolbarModel.actions)
         assertEquals(
-            listOf("复制（整个会话）", "粘贴", "保存副本", "保持屏幕常亮", "清除"),
+            listOf("复制整个会话（选择文本）", "复制全部会话", "粘贴", "保存副本", "保持屏幕常亮", "清除"),
             SelectionToolbarModel.menuActions,
         )
         assertEquals("保持屏幕常亮：开", SelectionToolbarModel.keepScreenOnLabel(false))
@@ -73,5 +73,37 @@ class LongPressSelectionRegressionTest {
         assertTrue(src.contains("b.lineWraps().takeLast(b.rows)"))
         assertTrue(src.contains("b.lineTexts(), b.cols, smartJoin, b.lineWraps()"))
         assertTrue(src.contains("it.lineTexts(), it.cols, smartJoin, it.lineWraps()"))
+    }
+
+    @Test
+    fun overflow_menu_has_direct_copy_all_and_select_text_entry_below_it() {
+        val src = source("app/src/main/java/com/yuy/ssh/ui/terminal/TerminalScreen.kt")
+        val iAll = src.indexOf("Text(\"复制全部会话\")")
+        val iSel = src.indexOf("Text(\"复制整个会话（选择文本）\")")
+        assertTrue("⋮ menu must have 复制全部会话", iAll >= 0)
+        assertTrue("⋮ menu must have 复制整个会话（选择文本）", iSel >= 0)
+        assertTrue("选择文本 entry must come right after 复制全部会话", iSel > iAll && iSel - iAll < 300)
+        // 菜单里不再出现英文 scrollback 文案
+        assertFalse("menu label must not contain English scrollback", src.contains("复制全部 scrollback"))
+        assertFalse(src.contains("已复制全部 scrollback"))
+        // 点该项打开原选择文本页
+        val block = src.substring(iSel, iSel + 200)
+        assertTrue(block.contains("sessionTextOpen = true"))
+    }
+
+    @Test
+    fun selection_toolbar_menu_and_termlib_menu_have_the_select_text_entry() {
+        val toolbar = source("app/src/main/java/com/yuy/ssh/ui/terminal/SelectionToolbarModel.kt")
+        assertTrue(toolbar.contains("复制整个会话（选择文本）"))
+        assertTrue(toolbar.contains("复制全部会话"))
+        val term = source("termlib-fork/src/main/java/org/connectbot/terminal/Terminal.kt")
+        assertTrue(term.contains("复制整个会话（选择文本）"))
+        assertTrue(term.contains("复制全部会话"))
+        assertFalse(term.contains("复制全部 scrollback"))
+        assertTrue(term.contains("onSessionTextRequested"))
+        val screen = source("app/src/main/java/com/yuy/ssh/ui/terminal/TerminalScreen.kt")
+        assertTrue(screen.contains("onSessionTextRequested = { sessionTextOpen = true }"))
+        // 选择文本页仍走 1.13.1 折行规则（带 lineWraps）
+        assertTrue(screen.contains("it.lineTexts(), it.cols, smartJoin, it.lineWraps()"))
     }
 }

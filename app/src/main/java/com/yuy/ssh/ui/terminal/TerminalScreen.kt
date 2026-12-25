@@ -203,7 +203,7 @@ fun TerminalScreen(
     fun copyAllText() {
         val b = searchBridge ?: return
         val text = TerminalCopyTools.smartJoin(b.lineTexts(), b.cols, smartJoin, b.lineWraps())
-        if (text.isNotBlank()) doCopyText(text, "已复制全部 scrollback")
+        if (text.isNotBlank()) doCopyText(text, "已复制全部会话")
     }
 
     fun copyLastOutputText() {
@@ -405,7 +405,8 @@ fun TerminalScreen(
                         DropdownMenuItem(text = { Text("命令片段") }, onClick = { showMenu = false; showSnippets = true })
                         DropdownMenuItem(text = { Text("搜索") }, onClick = { showMenu = false; showSearch = true })
                         DropdownMenuItem(text = { Text("复制当前屏") }, onClick = { showMenu = false; copyScreenText() })
-                        DropdownMenuItem(text = { Text("复制全部 scrollback") }, onClick = { showMenu = false; copyAllText() })
+                        DropdownMenuItem(text = { Text("复制全部会话") }, onClick = { showMenu = false; copyAllText() })
+                        DropdownMenuItem(text = { Text("复制整个会话（选择文本）") }, onClick = { showMenu = false; sessionTextOpen = true })
                         DropdownMenuItem(text = { Text("复制上一条命令输出") }, onClick = { showMenu = false; copyLastOutputText() })
                         DropdownMenuItem(text = { Text("剪贴板历史…") }, onClick = { showMenu = false; clipboardHistoryOpen = true })
                         DropdownMenuItem(text = { Text("字号 +") }, onClick = { showMenu = false; viewModel.nudgeFont(1f) })
@@ -552,11 +553,19 @@ fun TerminalScreen(
                             onClick = {
                                 selectionMenuOpen = false
                                 selectionController?.clearSelection()
+                                copyAllText()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(menuItems[2]) },
+                            onClick = {
+                                selectionMenuOpen = false
+                                selectionController?.clearSelection()
                                 pasteFromClipboard()
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(menuItems[2] + "…") },
+                            text = { Text(menuItems[3] + "…") },
                             onClick = {
                                 selectionMenuOpen = false
                                 saveSessionCopy()
@@ -570,7 +579,7 @@ fun TerminalScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(menuItems[4]) },
+                            text = { Text(menuItems[5]) },
                             onClick = {
                                 selectionMenuOpen = false
                                 activeId?.let { viewModel.clearTerminal(it) }
@@ -659,6 +668,7 @@ fun TerminalScreen(
                 smartJoinEnabled = smartJoin,
                 onTextCopied = { viewModel.recordClipboard(it) },
                 onPinchFontSize = { viewModel.setTerminalFontSp(it) },
+                onSessionTextRequested = { sessionTextOpen = true },
             )
             val mouseId = activeId
             if (mouseMode && mouseId != null) {
@@ -725,6 +735,7 @@ fun TerminalScreen(
                             cursorColor = termTheme.cursor,
                             keyboardEnabled = false,
                             showSoftKeyboard = false,
+                            onSessionTextRequested = { sessionTextOpen = true },
                         )
                         Box(Modifier.matchParentSize().clickable { viewModel.setActive(secondSession.id) })
                     }

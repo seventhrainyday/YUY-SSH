@@ -13,7 +13,8 @@ object SelectionToolbarModel {
 
     /** 「菜单」展开项（顺序即菜单顺序）；「保持屏幕常亮」在 UI 上追加 开/关 状态。 */
     val menuActions: List<String> = listOf(
-        "复制（整个会话）",
+        "复制整个会话（选择文本）",
+        "复制全部会话",
         "粘贴",
         "保存副本",
         "保持屏幕常亮",
